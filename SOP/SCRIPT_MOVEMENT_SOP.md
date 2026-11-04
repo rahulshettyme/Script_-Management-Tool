@@ -12,7 +12,7 @@ Audited against code on 2026-10-01. Files: `backend/api.js`, `System/scripts_reg
 |---|---|---|
 | `Draft Scripts/` | Work-in-progress `<name>.py` (raw, unconverted) + `<name>.py.meta.json` | No (git-ignored too) |
 | `Converted Scripts/` | Runnable scripts executed by `/api/scripts/execute`; `thread_utils.py`, `geofence_utils.py` | **Yes** (`/MIR`) |
-| `Converted Scripts/master_components/` | Byte-identical step copies used only by `QA_Data_Setup_Master.py` | **Yes** (git whitelisted) |
+| `Converted Scripts/master_components/` | Byte-identical step copies used by `QA_Data_Setup_Master.py` and `Area_Audit_and_Edit_CA_Combined.py` (`Area_Audit_CA.py` copy) | **Yes** (git whitelisted) |
 | `components/` | Shared Python (`master_search`, `attribute_utils`, `geofence_utils`) + JS (`master_flow`, `executor_v2`, ...) | **Yes** |
 | `backend/` | `api.js` (all routes) | **Yes** |
 | `System/` | `server.js`, `scripts_registry.json`, `db.json` (env URLs, SSO, master_data_config, saved locations), `secrets.json` (keys) | **Yes** except `secrets.json`, `audittrail*.json`, `*.txt`, `*.bak` |
@@ -88,3 +88,5 @@ or is `Both` (missing team defaults to QA). **`Unassigned` = hidden.**
 - 2026-09-27 - `.gitignore` (both repos): `!Converted Scripts/master_components/` so master step copies deploy.
 - 2026-09-27 - Registry: added `QA Data Setup (Master)` (team QA, `isMasterFlow`, uiMapping).
 - 2026-10-01 - Added internal-only `SOP/`, `Internal Tests/`, `.claude/skills/regression-guard/` (not synced).
+- 2026-10-26 - Registry: added `Area Audit and Edit CA (Combined)` (team Both); `master_components/` gained an
+  `Area_Audit_CA.py` copy used by the combined script (see `AREA_AUDIT_EDIT_CA_COMBINED_SOP.md`).

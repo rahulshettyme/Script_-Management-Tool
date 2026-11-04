@@ -78,8 +78,12 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
   Row/Name/Code/Status/Response.
 - `evaluateRowStatus`: `passCriteria` if set, else `Status` pass/success/true/passed. Counters treat
   anything not pass as fail.
-- Excel export `_getOrderedSheet` **drops `Status`, `Response`, `Name`, `Code`** for every script (the
-  `inputColumns`/`outputColumns` override is never populated on templates).
+- Excel export `_getOrderedSheet` drops `Status`, `Response`, `Name`, `Code` (any case) **unless the script
+  declares them**: input columns (`columns`), registry `outputColumns`, or `outputConfig.excelMapping[].colName`
+  (read at export time, so a live-meta `outputConfig` override counts). Column order: input → declared output
+  (other than Status/Response) → remaining keys (e.g. additional attributes) → declared `Status`/`Response`
+  last (in declared order; one that is also an input column stays in its input position). Same helper builds the audit-trail output file.
+  A script that writes `Status`/`Response` without declaring them still loses them in the export.
 - Audit: `/api/audit/record` (fire-and-forget) with input file, output xlsx, consent; history via
   `/api/audit/history`.
 
@@ -100,6 +104,11 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 | E12 | Consent threshold uses full file row count (`> 10`), not rows after Start Row. |
 
 ## 7. Change log (tool changes affecting execution)
+- 2026-11-04 - `script.js`: `loadCustomScripts` now puts `inputColumns`/`outputColumns` on templates and
+  `_getOrderedSheet` also honours `outputConfig.excelMapping`, so declared `Status`/`Response` are exported
+  again (export had returned the imported template, e.g. "Add or Update Farmer Additional Attributes").
+  Export only; execution path untouched. Test: `Internal Tests/js/results_export_columns.test.js`.
+  Result columns `Status`/`Response` are placed at the end of the export, after additional attributes.
 - 2026-09-27 - `runner_bridge.py`: skip input/result merge when the module sets `SKIP_INPUT_MERGE` (opt-in;
   legacy scripts unaffected - verified by the smoke tests).
 - 2026-09-27 - `script.js`: hooks for `MasterFlow.refresh()` (selection, team change, login, logout) and the

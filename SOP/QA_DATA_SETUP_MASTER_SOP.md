@@ -17,6 +17,8 @@ Creates fresh QA data in one run from a form (no Excel): **Add Farmer** (or exis
 - If a standalone script is changed with the user's explicit approval, re-copy it (`cp`) into
   `master_components/` - the regression suite fails while they differ.
 - Each copy is loaded as its own module (`master_step_<key>`), so module globals never clash.
+- `master_components/` is shared: `Area_Audit_and_Edit_CA_Combined.py` also uses the Crop & DOS copy and an
+  `Area_Audit_CA.py` copy (not a master step) - see `AREA_AUDIT_EDIT_CA_COMBINED_SOP.md`.
 
 ## 2. Step selection (UI → `masterFlow.steps`)
 - Farmer is always step 1 (create, or "Add for existing farmer" = skip Add Farmer).

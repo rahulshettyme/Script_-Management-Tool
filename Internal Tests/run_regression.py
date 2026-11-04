@@ -17,7 +17,8 @@ Checks (no real API calls are made anywhere):
   4. Registry     - System/scripts_registry.json parses, unique filenames, files exist
   5. Python tests - Manager/test_qa_data_setup_master.py (master orchestration) + Internal Tests/python/test_*.py
   6. JS tests     - Internal Tests/js/*.test.js (master flow UI + backend route contract)
-  7. Smoke        - a legacy script and the master script through the real runner_bridge.py
+  7. Smoke        - a legacy script, the master script and the combined Area Audit + Edit CA script
+                    through the real runner_bridge.py
                     against a closed local port (proves the execution path is unchanged)
 """
 import argparse
@@ -36,6 +37,7 @@ TESTS = os.path.join(ROOT, 'Internal Tests')
 BASELINE_FILE = os.path.join(TESTS, 'baseline.json')
 
 MASTER_SCRIPT = 'QA_Data_Setup_Master.py'
+COMBINED_SCRIPT = 'Area_Audit_and_Edit_CA_Combined.py'
 # Converted Scripts that are tool/test artefacts, not user scripts
 NON_SCRIPT_FILES = {'thread_utils.py', 'geofence_utils.py', 'DraftTest.py', 'TestScript.py', 'verify_fix.py'}
 
@@ -95,7 +97,7 @@ def check_legacy_scripts(allowed):
         base = os.path.basename(name)
         if not name.endswith('.py') or '/master_components/' in name or base.startswith('TEST_'):
             continue
-        if base == MASTER_SCRIPT or base in NON_SCRIPT_FILES:
+        if base in (MASTER_SCRIPT, COMBINED_SCRIPT) or base in NON_SCRIPT_FILES:
             continue
         changed.append(base)
     unapproved = [c for c in changed if c not in allowed]
@@ -238,6 +240,19 @@ def check_smoke():
         r = parsed['data'][0]
         record('smoke', 'master output not merged with input (SKIP_INPUT_MERGE)', 'Asset Names' not in r, str(list(r))[:200])
         record('smoke', 'master marks assets Skipped after farmer failure', r.get('Asset Status') == 'Skipped', str(r.get('Asset Status')))
+
+    # Combined Area Audit + Edit CA: export-shaped row in, one clean row out (SKIP_INPUT_MERGE), both steps fail offline
+    pr_row = {'CA ID': 1, 'CA Name': 'SMOKE CA', 'geoInfo': json.dumps({'type': 'FeatureCollection', 'features': []}),
+              'cropName': 'x', 'varietyName': 'SMOKE V', 'srCropId': 1, 'varietySrCropId': 1,
+              'sowingDate': '2026-07-30T00:00:00.000+0000'}
+    code, parsed, out = _runner(f'Converted Scripts/{COMBINED_SCRIPT}', [pr_row], offline)
+    ok = code == 0 and parsed and parsed.get('status') == 'success' and len(parsed.get('data') or []) == 1
+    record('smoke', 'combined Area Audit + Edit CA runs through runner_bridge', bool(ok), out[-400:])
+    if ok:
+        r = parsed['data'][0]
+        record('smoke', 'combined output not merged with input (no geoInfo)', 'geoInfo' not in r, str(list(r))[:200])
+        record('smoke', 'combined reports both steps failed (no API reachable)',
+               (r.get('Area Audit Status'), r.get('Crop/DOS Status'), r.get('Status')) == ('Fail', 'Fail', 'Fail'), str(r)[:300])
 
 
 # ---------------------------------------------------------------- main

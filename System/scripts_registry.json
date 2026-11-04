@@ -1551,8 +1551,8 @@
     "generation_prompt": "Script Name: Delete Rejected Task\nExcel Columns: CA_Name, Task_ID, Task_Name\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA_Name': Set to 'Excel.CA_Name' (Logic: )\n- UI Column 'Task_ID': Set to 'Excel.Task_ID' (Logic: )\n- UI Column 'Task_Name': Set to 'Excel.Task_Name' (Logic: )\n- UI Column 'Status': Set to 'Success or Failed' (Logic: 'Success' if response.deletable = 1, else show as 'Failed')\n- Excel Output Definition:\n   - Column 'Status': Set to 'Success or Failed' (Logic: 'Success' if response.deletable = 1, else show as 'Failed')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: Task_Delete\n  - Call DELETE /services/farm/api/tasks/bulk?ids=<Task_ID>\n  - Payload Type: QUERY\n  - Payload Example: {\"ids\":\"<Task_ID>\"}\n  - Expected Response: {  \"deletable\" : 1,  \"nonDeletable\" : 0}\n  - Instructions: 1. Hit the API by creating URL using the excel column 'Task_ID' 2. Hit the API and get the response 3. Update the column 'Status' as 'Success' if response.deletable = 1, else as 'Failed'\n\n"
   },
   {
-    "name": "Get Area info from CA",
-    "filename": "Get_Area_info_from_CA.py",
+    "name": "Get Area Audit from CA",
+    "filename": "Get_Area_Audit_from_CA.py",
     "team": "Both",
     "description": "This script can be used to extract the area audited boundary info of CA",
     "expected_columns": [
@@ -1620,10 +1620,10 @@
     "generation_prompt": "Script Name: Get Area info from CA\nExcel Columns: CA ID, CA Name\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA ID': Set to 'excel column 'CA ID'' (Logic: )\n- UI Column 'CA Name': Set to 'excel column 'CA Name'' (Logic: )\n- UI Column 'Status': Set to 'response.areaAudit.geoInfo' (Logic: 'Pass' if 'geoInfo' attribute is found in response, else 'Fail')\n- Excel Output Definition:\n   - Column 'geoInfo': Set to 'response.areaAudit.geoInfo' (Logic: add including start and end braces {})\n   - Column 'Status': Set to 'Pass or Fail' (Logic: 'Pass' if 'geoInfo' attribute is found in response, else 'Fail')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: croppable-areas\n  - Call GET /services/farm/api/croppable-areas/<CA_ID>\n  - Payload Type: QUERY\n  - Expected Response: {  \"id\" : 3938956,  \"cropUnits\" : 0,  \"name\" : \"RS Yield Unit A 3 Tonnes/Acre|CA-1\",  \"expectedQuantity\" : 3.0175,  \"organic\" : null,  \"status\" : \"ACCEPTED\",  \"cropexCropCode\" : null,  \"cropAudited\" : true,  \"sowingDate\" : \"2026-03-11T00:00:00.000+0000\",  \"pruningDate\" : null,  \"expectedHarvestDate\" : \"2026-07-17T00:00:00.000+0000\",  \"data\" : {    \"bulkProcessId\" : 3941203,    \"location\" : \"Karnataka,India\",    \"expectedYield\" : 1.0,    \"srPlotId\" : \"119163938956\"  },  \"projectId\" : 3940652,  \"projectName\" : \"RS Yield Unit Testing\",  \"landId\" : 3940602,  \"landName\" : \"RS Yield Unit A 3 Tonnes/Acre\",  \"varietyId\" : 3940202,  \"varietyName\" : \"RS PR Potato Unit Tonnes/Acre\",  \"actualCropStageId\" : null,  \"actualCropStageName\" : null,  \"expectedCropStageId\" : 3466502,  \"expectedCropStageName\" : \"RS Crop Stage 4\",  \"cropId\" : 1005,  \"cropName\" : \"Potato\",  \"srCropId\" : 6,  \"varietySrCropId\" : 231,  \"varietySrCropCode\" : \"Potato\",  \"ownerId\" : 1328101,  \"ownerFirstName\" : \"Rahul Planet Farmer\",  \"landSoilTypeName\" : \"Black\",  \"landIrrigationTypeName\" : \"Basin Irrigation\",  \"auditedArea\" : {    \"count\" : 3.0175  },  \"usableArea\" : {    \"count\" : 3.0175  },  \"declaredArea\" : {    \"count\" : 3.0  },  \"orderNumber\" : \"\",  \"tasks\" : [ ],  \"cropUnitList\" : [ ],  \"massUploadUserId\" : null,  \"images\" : null,  \"splitBy\" : null,  \"splitDate\" : null,  \"lastModifiedDate\" : \"2026-05-25T10:18:57.358Z\",  \"externalId\" : null,  \"assignedToFarmerIds\" : [ 10851, 1328201, 3448252 ],  \"assignedToFarmerNames\" : [ \"RS ASP user 1\", \"Rahul Planet Farmer\", \"RS Intelligence Notifications User\" ],  \"userNames\" : [ ],  \"planTypeId\" : null,  \"planTypeName\" : null,  \"detailingStatus\" : \"ONGOING\",  \"clientId\" : \"f30dadf6-f8d6-44fc-9b85-1ba18969b071\",  \"reestimatedDate\" : null,  \"reestimatedValue\" : 3.0174999237060547,  \"receivedHarvest\" : 0.0,  \"hasTaskStarted\" : false,  \"latitude\" : 14.930058814227186,  \"longitude\" : 75.64196678217809,  \"altitude\" : 516.0,  \"areaAudit\" : {    \"id\" : 3941153,    \"name\" : null,    \"administrativeAreaLevel5\" : null,    \"administrativeAreaLevel4\" : null,    \"administrativeAreaLevel3\" : null,    \"administrativeAreaLevel2\" : null,    \"administrativeAreaLevel1\" : null,    \"country\" : null,    \"latitude\" : 14.930058814227186,    \"longitude\" : 75.64196678217809,    \"sublocalityLevel1\" : null,    \"sublocalityLevel2\" : null,    \"sublocalityLevel3\" : null,    \"sublocalityLevel4\" : null,    \"sublocalityLevel5\" : null,    \"geoInfo\" : {      \"type\" : \"FeatureCollection\",      \"features\" : [ {        \"type\" : \"Feature\",        \"geometry\" : {          \"type\" : \"MultiPolygon\",          \"coordinates\" : [ [ [ [ 75.64145470377954, 14.929560909884927 ], [ 75.64247886057663, 14.929560909884927 ], [ 75.64247886057663, 14.930556718569449 ], [ 75.64145470377954, 14.930556718569449 ], [ 75.64145470377954, 14.929560909884927 ] ] ] ]        },        \"properties\" : { }      } ]    },    \"placeId\" : null,    \"channel\" : \"mobile\",    \"croppableAreaId\" : 3938956,    \"auditedArea\" : 3.017531411971937,    \"current\" : true,    \"createdBy\" : \"10851\",    \"createdDate\" : \"2026-05-25T10:16:10.972Z\",    \"lastModifiedBy\" : \"SYSTEM\",    \"lastModifiedDate\" : \"2026-05-25T10:18:57.362Z\",    \"data\" : {      \"apiAltitudeValue\" : true,      \"areaAuditMode\" : \"MAP\",      \"areaAuditType\" : \"WEB\"    },    \"altitude\" : 516.0,    \"gridId\" : \"3bb974c\",    \"level\" : 11,    \"deleted\" : false  },  \"plotScore\" : 0,  \"farmerCode\" : \"RSASPZF\",  \"topFieldAlertName\" : null,  \"topReportedLoss\" : null,  \"lossReported\" : null,  \"nameCounter\" : null,  \"reasonId\" : null,  \"reasonName\" : null,  \"projectAssetId\" : 3940855,  \"srPlotId\" : \"119163938956\",  \"farmerCropId\" : \"119163938956\",  \"userIds\" : [ ],  \"acreSquareCaId\" : null,  \"split\" : false,  \"landClientId\" : \"9f7b1338-45ef-4132-923c-7dc7f7628658\",  \"ownerClientId\" : \"6ca1930d-71fa-4ea4-b729-d1a6b0705f15\",  \"projectClientId\" : \"cd140200-fdfa-47b3-8938-3218c9615d5b\",  \"plotClosure\" : false,  \"deleted\" : false,  \"massUpload\" : false,  \"isIgnoreTaskStarted\" : false}\n  - Instructions: 1. Create the API with parameter using the ID in excel column 'CA ID' 2. Hit the API and get the attribute response.areaAudit.geoInfo and save in excel column 'geoInfo' (whole attribute including start and end braces {})\n\n"
   },
   {
-    "name": "Get PR related info from CA",
-    "filename": "Get_PR_related_info_from_CA.py",
+    "name": "PR Data Creation: Get PR related info from CA",
+    "filename": "PR_Data_Creation_Get_PR_related_info_from_CA.py",
     "team": "Both",
-    "description": "This script can be used to extract the area audited boundary info, DOS, Crop details from CA for test data creation",
+    "description": "Note:\nUse this script to get data from original plots",
     "expected_columns": [
       "CA ID",
       "CA Name"
@@ -2565,6 +2565,403 @@
           "colName": "Response",
           "value": "Response",
           "logic": "Mapped from master script output"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Delete Farmer",
+    "filename": "Delete_Farmer.py",
+    "team": "Both",
+    "description": "This script can be used to Delete farmers",
+    "expected_columns": [
+      "Farmer Name",
+      "Farmer ID"
+    ],
+    "columns": [
+      {
+        "name": "Farmer Name",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "Farmer ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      }
+    ],
+    "outputColumns": [
+      "Delete Status"
+    ],
+    "requiresLogin": true,
+    "isMultithreaded": true,
+    "batchSize": 10,
+    "allowLargeBatch": false,
+    "groupByColumn": "",
+    "enableGeofencing": false,
+    "allowAdditionalAttributes": false,
+    "additionalAttributes": [],
+    "outputConfig": {
+      "uiMapping": [
+        {
+          "colName": "Farmer Name",
+          "value": "Excel - 'Farmer Name' column",
+          "logic": ""
+        },
+        {
+          "colName": "Farmer ID",
+          "value": "excel - 'Farmer ID' column",
+          "logic": ""
+        },
+        {
+          "colName": "Status",
+          "value": "Success or Failed",
+          "logic": "If the 'Delete_Farmer' response.deletable value is 1, update excel column 'Delete Status' as 'Success'"
+        }
+      ],
+      "aiInstructions": "",
+      "excelMapping": [],
+      "isDynamicUI": true,
+      "passCriteria": {
+        "column": "Delete Status",
+        "values": [
+          "Success"
+        ]
+      }
+    },
+    "generation_prompt": "Script Name: Delete Farmer\nExcel Columns: Farmer Name, Farmer ID\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'Farmer Name': Set to 'Excel - 'Farmer Name' column' (Logic: )\n- UI Column 'Farmer ID': Set to 'excel - 'Farmer ID' column' (Logic: )\n- UI Column 'Status': Set to 'Success or Failed' (Logic: If the 'Delete_Farmer' response.deletable value is 1, update excel column 'Delete Status' as 'Success')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: Delete_Farmer\n  - Call DELETE services/farm/api/farmers/bulk?ids=<Asset ID>\n  - Payload Type: QUERY\n  - Payload Example: {\"ids\":\"<Farmer ID>\"}\n  - Expected Response: {  \"deletable\" : 1,  \"nonDeletable\" : 0}\n  - Instructions: 1. Create API using the 'Farmer ID'  2. If the response.deletable value is 1, update excel column 'Delete Status' as 'Success'\n\n"
+  },
+  {
+    "name": "Direct CA Assignment - Removal",
+    "filename": "Direct_CA_Assignment_-_Removal.py",
+    "team": "Both",
+    "description": "Note: This script will only remove mentioned Users from the CA",
+    "expected_columns": [
+      "CA Name",
+      "CA ID",
+      "User ID"
+    ],
+    "columns": [
+      {
+        "name": "CA Name",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "CA ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "User ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      }
+    ],
+    "outputColumns": [
+      "Status"
+    ],
+    "requiresLogin": true,
+    "isMultithreaded": true,
+    "batchSize": 5,
+    "allowLargeBatch": false,
+    "groupByColumn": "",
+    "enableGeofencing": false,
+    "allowAdditionalAttributes": false,
+    "additionalAttributes": [],
+    "outputConfig": {
+      "uiMapping": [
+        {
+          "colName": " CA Name",
+          "value": "",
+          "logic": "from excel column 'CA Name'"
+        },
+        {
+          "colName": "CA ID",
+          "value": "",
+          "logic": "from excel column 'CA ID'"
+        },
+        {
+          "colName": "User ID",
+          "value": "",
+          "logic": "from excel column 'User ID'"
+        },
+        {
+          "colName": "Status",
+          "value": "Success or Failed",
+          "logic": "if the response status code is 200, mark as 'Success', else as 'Failed'"
+        }
+      ],
+      "aiInstructions": "",
+      "excelMapping": [],
+      "isDynamicUI": true,
+      "passCriteria": null
+    },
+    "generation_prompt": "Script Name: Direct CA Assignment Removal\nExcel Columns: CA Name, CA ID, User ID\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column ' CA Name': Set to '' (Logic: from excel column 'CA Name')\n- UI Column 'CA ID': Set to '' (Logic: from excel column 'CA ID')\n- UI Column 'User ID': Set to '' (Logic: from excel column 'User ID')\n- UI Column 'Status': Set to 'Success or Failed' (Logic: if the response status code is 200, mark as 'Success', else as 'Failed')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: CA_User_Unassign\n  - Call PUT /services/farm/api/ca-user-unassign\n  - Payload Type: JSON\n  - Payload Example: {\"croppableAreaIds\":[<CA ID>],\"userIds\":[<User ID>]}\n  - Instructions: 1. Create the payload for the API using 'CA ID' and 'User ID' columns in excel 2. Hit the API 3. If the status code is 200, mark row as 'Success'\n\n"
+  },
+  {
+    "name": "Direct CA Assignment - Addition",
+    "filename": "Direct_CA_Assignment_-_Addition.py",
+    "team": "Both",
+    "description": "Note: This script will only add mentioned Users as direct assigned user to the CA",
+    "expected_columns": [
+      "CA Name",
+      "CA ID",
+      "Farmer ID",
+      "Asset ID",
+      "User ID"
+    ],
+    "columns": [
+      {
+        "name": "CA Name",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "CA ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "Farmer ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "Asset ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "User ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      }
+    ],
+    "outputColumns": [
+      "Status"
+    ],
+    "requiresLogin": true,
+    "isMultithreaded": true,
+    "batchSize": 5,
+    "allowLargeBatch": false,
+    "groupByColumn": "",
+    "enableGeofencing": false,
+    "allowAdditionalAttributes": false,
+    "additionalAttributes": [],
+    "outputConfig": {
+      "uiMapping": [
+        {
+          "colName": "CA Name",
+          "value": "",
+          "logic": "from excel column 'CA Name'"
+        },
+        {
+          "colName": "CA ID",
+          "value": "",
+          "logic": "from excel column 'CA ID'"
+        },
+        {
+          "colName": "User ID",
+          "value": "",
+          "logic": "from excel column 'User ID'"
+        },
+        {
+          "colName": "Status",
+          "value": "Success or Failed",
+          "logic": "if the response status code is 200, mark as 'Success', else as 'Failed'"
+        }
+      ],
+      "aiInstructions": "",
+      "excelMapping": [],
+      "isDynamicUI": true,
+      "passCriteria": null
+    },
+    "generation_prompt": "Script Name: Direct CA Assignment Addition\nExcel Columns: CA Name, CA ID, Farmer ID, Asset ID, User ID\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA Name': Set to '' (Logic: from excel column 'CA Name')\n- UI Column 'CA ID': Set to '' (Logic: from excel column 'CA ID')\n- UI Column 'User ID': Set to '' (Logic: from excel column 'User ID')\n- UI Column 'Status': Set to 'Success or Failed' (Logic: if the response status code is 200, mark as 'Success', else as 'Failed')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: CA_User_Unassign\n  - Call PUT /services/farm/api/ca-user-assign\n  - Payload Type: JSON\n  - Payload Example: {\"caUserDtos\":[{\"croppableAreaId\":<CA ID>,\"farmerId\":<Farmer ID>,\"assetId\":<Asset ID>}],\"userIds\":[<User ID>]}\n  - Instructions: 1. Create the payload for the API using 'CA ID', 'Farmer ID', 'Asset ID' and 'User ID' columns in excel  2. Hit the API  3. If the status code is 200, mark row as 'Success'\n\n"
+  },
+  {
+    "name": "Direct CA Assignment - Reassignment",
+    "filename": "Direct_CA_Assignment_-_Reassignment.py",
+    "team": "Both",
+    "description": "Note: This script will remove existing users and add the mentioned User as direct assigned user to the CA",
+    "expected_columns": [
+      "CA Name",
+      "CA ID",
+      "Farmer ID",
+      "Asset ID",
+      "User ID"
+    ],
+    "columns": [
+      {
+        "name": "CA Name",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "CA ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "Farmer ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "Asset ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "User ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      }
+    ],
+    "outputColumns": [
+      "Status"
+    ],
+    "requiresLogin": true,
+    "isMultithreaded": true,
+    "batchSize": 5,
+    "allowLargeBatch": false,
+    "groupByColumn": "",
+    "enableGeofencing": false,
+    "allowAdditionalAttributes": false,
+    "additionalAttributes": [],
+    "outputConfig": {
+      "uiMapping": [
+        {
+          "colName": "CA Name",
+          "value": "",
+          "logic": "from excel column 'CA Name'"
+        },
+        {
+          "colName": "CA ID",
+          "value": "",
+          "logic": "from excel column 'CA ID'"
+        },
+        {
+          "colName": "User ID",
+          "value": "",
+          "logic": "from excel column 'User ID'"
+        },
+        {
+          "colName": "Status",
+          "value": "Success or Failed",
+          "logic": "if the response status code is 200, mark as 'Success', else as 'Failed'"
+        }
+      ],
+      "aiInstructions": "",
+      "excelMapping": [],
+      "isDynamicUI": true,
+      "passCriteria": null
+    },
+    "generation_prompt": "Script Name: Direct CA Assignment - Reassignment\nExcel Columns: CA Name, CA ID, Farmer ID, Asset ID, User ID\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA Name': Set to '' (Logic: from excel column 'CA Name')\n- UI Column 'CA ID': Set to '' (Logic: from excel column 'CA ID')\n- UI Column 'User ID': Set to '' (Logic: from excel column 'User ID')\n- UI Column 'Status': Set to 'Success or Failed' (Logic: if the response status code is 200, mark as 'Success', else as 'Failed')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: CA_User_Unassign\n  - Call PUT /services/farm/api/ca-user-reassign\n  - Payload Type: JSON\n  - Payload Example: {\"caUserDtos\":[{\"croppableAreaId\":<CA ID>,\"farmerId\":<Farmer ID>,\"assetId\":<Asset ID>}],\"userIds\":[<User ID>]}\n  - Instructions: 1. Create the payload for the API using 'CA ID', 'Farmer ID', 'Asset ID' and 'User ID' columns in excel   2. Hit the API   3. If the status code is 200, mark row as 'Success'\n\n"
+  },
+  {
+    "name": "PR Data Creation: Add Area audit, DOS and Crop to CA",
+    "filename": "PR_Data_Creation_Add_Area_audit_DOS_and_Crop_to_CA.py",
+    "team": "Both",
+    "description": "Note:\nUse this script to add to demo or test data.\n** Never run this on actual client tenant",
+    "expected_columns": [
+      "CA ID",
+      "CA Name",
+      "geoInfo",
+      "varietyName",
+      "sowingDate"
+    ],
+    "columns": [
+      {
+        "name": "CA ID",
+        "type": "Mandatory",
+        "description": "Croppable Area ID to update"
+      },
+      {
+        "name": "CA Name",
+        "type": "Mandatory",
+        "description": "Croppable Area name (display only)"
+      },
+      {
+        "name": "geoInfo",
+        "type": "Mandatory",
+        "description": "Area audit boundary (GeoJSON) - blank skips Area Audit"
+      },
+      {
+        "name": "varietyName",
+        "type": "Mandatory",
+        "description": "Variety to set - blank keeps the current variety"
+      },
+      {
+        "name": "sowingDate",
+        "type": "Mandatory",
+        "description": "DOS, e.g. 2026-07-30T00:00:00.000+0000 or 2026-07-30 - blank keeps the current DOS"
+      }
+    ],
+    "outputColumns": [
+      "Audited Area",
+      "Variety",
+      "DOS",
+      "Area Audit Status",
+      "Crop/DOS Status",
+      "Status",
+      "Response"
+    ],
+    "requiresLogin": true,
+    "isMultithreaded": true,
+    "batchSize": 5,
+    "allowLargeBatch": false,
+    "groupByColumn": "",
+    "enableGeofencing": false,
+    "allowAdditionalAttributes": false,
+    "additionalAttributes": [],
+    "outputConfig": {
+      "isDynamicUI": true,
+      "uiMapping": [
+        {
+          "colName": "CA ID",
+          "value": "CA ID",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "CA Name",
+          "value": "CA Name",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "Audited Area",
+          "value": "Audited Area",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "Variety",
+          "value": "Variety",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "DOS",
+          "value": "DOS",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "Area Audit Status",
+          "value": "Area Audit Status",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "Crop/DOS Status",
+          "value": "Crop/DOS Status",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "Status",
+          "value": "Status",
+          "logic": "Mapped from combined script output"
+        },
+        {
+          "colName": "Response",
+          "value": "Response",
+          "logic": "Mapped from combined script output"
         }
       ]
     }

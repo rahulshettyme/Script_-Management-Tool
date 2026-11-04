@@ -59,7 +59,7 @@ function applyRoleBasedDropdown(role) {
     const qaOption = select.querySelector('option[value="qa_team"]');
     if (!qaOption) return;
 
-    if (role === 'meta-csm') {
+    if (role === 'meta-csm' || role === 'meta-product') {
         // Hide QA Team option, auto-select CS Team
         qaOption.hidden = true;
         qaOption.disabled = true;
@@ -386,7 +386,13 @@ async function loadCustomScripts() {
                 batchSize: script.batchSize,
                 allowLargeBatch: script.allowLargeBatch,
                 enableGeofencing: script.enableGeofencing,
-                outputConfig: script.outputConfig // Pass outputConfig 
+                outputConfig: script.outputConfig, // Pass outputConfig
+                // Declared input/output columns - used by _getOrderedSheet so declared
+                // Status/Response/Name/Code columns are kept in the Excel export
+                inputColumns: scriptCols,
+                outputColumns: (script.outputColumns || [])
+                    .map(c => typeof c === 'string' ? c : (c && (c.name || c.colName || c.header)))
+                    .filter(c => c)
             };
 
             // Add to Team Lists
@@ -1329,8 +1335,16 @@ function _getOrderedSheet(exportData, template) {
         return XLSX.utils.json_to_sheet(exportData);
     }
     const inputCols = (template.inputColumns || []).map(c => typeof c === 'string' ? c : (c.name || c.header)).filter(c => c);
+    // Declared output columns + the "Excel Output Definition" (outputConfig.excelMapping), read at
+    // export time so a live-meta outputConfig override is respected
     const outputCols = (template.outputColumns || []).filter(c => c);
-    
+    const excelMapping = (template.outputConfig && Array.isArray(template.outputConfig.excelMapping))
+        ? template.outputConfig.excelMapping : [];
+    excelMapping.forEach(m => {
+        const col = m && m.colName;
+        if (col && !outputCols.includes(col)) outputCols.push(col);
+    });
+
     const excludedKeys = ['Response', 'response', 'Status', 'status', 'Code', 'code', 'Name', 'name'];
     
     const filteredData = exportData.map(row => {
@@ -1361,9 +1375,14 @@ function _getOrderedSheet(exportData, template) {
             allKeysInRow.delete(c);
         }
     });
+    // Result columns (Status/Response) go last, after additional attributes; other declared
+    // output columns keep their position. A result column that is also an input column was placed above.
+    const RESULT_COLS = ['status', 'response'];
+    const resultHeaders = [];
     outputCols.forEach(c => {
         if (allKeysInRow.has(c)) {
-            finalHeaders.push(c);
+            if (RESULT_COLS.includes(String(c).toLowerCase())) resultHeaders.push(c);
+            else finalHeaders.push(c);
             allKeysInRow.delete(c);
         }
     });
@@ -1371,6 +1390,7 @@ function _getOrderedSheet(exportData, template) {
     // Leftover keys (like dynamic/additional attributes uploaded by user)
     const leftoverKeys = Array.from(allKeysInRow);
     finalHeaders.push(...leftoverKeys);
+    finalHeaders.push(...resultHeaders);
 
     return XLSX.utils.json_to_sheet(filteredData, { header: finalHeaders });
 }

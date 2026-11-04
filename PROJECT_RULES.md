@@ -35,6 +35,11 @@ For every change implemented in this codebase, the developer/agent MUST provide 
 - **STRICT — No Manual Script Edits:** Never edit any script in `Draft Scripts/` or `Converted Scripts/` (including `TEST_*.py` copies and `.meta.json` files) by hand. Any script generation or conversion issue MUST be fixed in the tool (`Manager/script_generator.py`, `Manager/script_converter.py`, `Manager/runner_bridge.py`, `System/server.js`, etc.). The only exception is when the user manually and explicitly asks for a specific script to be edited.
 - **Tool Updates Over Direct Script Fixes:** Any script failures or bugs in generated/converted scripts must be treated as a tool failure (e.g., in `script_generator.py`). Scripts must not be modified directly unless the user explicitly and specifically requests it.
 - **Regeneration Workflow:** Always fix the underlying generator tool first, then let the user recreate/regenerate the failed script using the updated tool.
+- **STRICT — Issue Classification (decide during RCA, before any fix):**
+  1. **Script issue only** → the script is edited/recreated **using the tool only** (never by direct file edit).
+  2. **Tool issue only** → fix the tool only; scripts stay untouched.
+  3. **Tool issue that also needs a script change** → fix the tool first, then recreate/update the script **using the tool only**.
+  Direct manual edits to any script are never allowed unless the user specifically asks for that script.
 
 ## Geocoding and API Key Rules
 - **Geocoding Key Standardization:** The application must strictly use the official `Geocoding_api_key` key (loaded from `env_config.get('Geocoding_api_key')`) for all geocoding, address, and geolocation tasks.

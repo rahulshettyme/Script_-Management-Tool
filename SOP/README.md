@@ -11,6 +11,7 @@ only its `INCLUDE_PATHS` whitelist. Never move these files into one of those syn
 | [SCRIPT_MOVEMENT_SOP.md](SCRIPT_MOVEMENT_SOP.md) | Folders, registry, script lifecycle (rename/delete/team), sync push/pull, deployment, git |
 | [SCRIPT_EXECUTION_SOP.md](SCRIPT_EXECUTION_SOP.md) | Bulk data page → `/api/scripts/execute` → `runner_bridge.py` → results/export/audit |
 | [QA_DATA_SETUP_MASTER_SOP.md](QA_DATA_SETUP_MASTER_SOP.md) | The QA Data Setup (Master) flow: step copies, phases, pickers, counter rule |
+| [AREA_AUDIT_EDIT_CA_COMBINED_SOP.md](AREA_AUDIT_EDIT_CA_COMBINED_SOP.md) | Area Audit + Edit CA (Combined) script: export input, skip rules, output |
 
 Related internal tooling:
 - Regression suite: `python "Internal Tests/run_regression.py"` (see `.claude/skills/regression-guard/SKILL.md`)
