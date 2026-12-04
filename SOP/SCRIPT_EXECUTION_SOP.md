@@ -42,7 +42,10 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 ```
 
 ## 2. Bulk page details (script.js)
-- **Team**: `cs_team` locks env to Prod; others default QA1 (unlocked). `meta-csm` role sees CS only.
+- **Team**: `cs_team` locks env to Prod; others default QA1 (unlocked). Only `meta-admin` sees QA Team; any other
+  role or no role sees CS only (QA option hidden by default in HTML). See TRANSLATION_SOP.md §2.
+- **Operation** dropdown above the workbench: Script Execution (default) | other operations (TRANSLATION_SOP.md).
+  Script Execution is this flow, unchanged.
 - **Script list** from `/api/scripts/custom` (registry minus system files); `Unassigned` team never listed.
 - **Selection**: `handleScriptSelection` shows description, boundary config (Generate Coordinates / Area Audit V2),
   Additional Attributes (if allowed), target location (if geofencing), V2 config, batch-size rules
@@ -85,7 +88,8 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
   last (in declared order; one that is also an input column stays in its input position). Same helper builds the audit-trail output file.
   A script that writes `Status`/`Response` without declaring them still loses them in the export.
 - Audit: `/api/audit/record` (fire-and-forget) with input file, output xlsx, consent; history via
-  `/api/audit/history`.
+  `/api/audit/history` (only `meta-admin` gets all teams; every other role/no role gets `cs_team` only).
+  History has an Operation filter; script records have no `operation` field.
 
 ## 6. Caveats
 | # | Caveat |
@@ -104,6 +108,9 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 | E12 | Consent threshold uses full file row count (`> 10`), not rows after Start Row. |
 
 ## 7. Change log (tool changes affecting execution)
+- 2026-12-04 - Roles: `applyRoleBasedDropdown` → only `meta-admin` sees QA Team (was: all but csm/product);
+  QA option hidden by default; `/api/audit/history` → non-admin sees `cs_team` only (was: only `meta-csm`).
+  Operations dropdown added (default Script Execution). Execution path untouched. See TRANSLATION_SOP.md.
 - 2026-11-04 - `script.js`: `loadCustomScripts` now puts `inputColumns`/`outputColumns` on templates and
   `_getOrderedSheet` also honours `outputConfig.excelMapping`, so declared `Status`/`Response` are exported
   again (export had returned the imported template, e.g. "Add or Update Farmer Additional Attributes").

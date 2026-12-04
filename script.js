@@ -59,16 +59,17 @@ function applyRoleBasedDropdown(role) {
     const qaOption = select.querySelector('option[value="qa_team"]');
     if (!qaOption) return;
 
-    if (role === 'meta-csm' || role === 'meta-product') {
-        // Hide QA Team option, auto-select CS Team
+    if (role === 'meta-admin') {
+        // Admin: show both teams
+        qaOption.hidden = false;
+        qaOption.disabled = false;
+    } else {
+        // Any other role (meta-csm, meta-product, unknown): hide QA Team option, auto-select CS Team.
+        // With no role at all the QA option stays hidden by default in createbulkdata.html.
         qaOption.hidden = true;
         qaOption.disabled = true;
         select.value = 'cs_team';
         select.dispatchEvent(new Event('change'));
-    } else {
-        // meta-admin or no value: show both
-        qaOption.hidden = false;
-        qaOption.disabled = false;
     }
 }
 

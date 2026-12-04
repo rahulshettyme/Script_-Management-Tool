@@ -5,7 +5,8 @@
  * Responsibilities:
  *  - Fetch history records from the backend API
  *  - Render the history table with sorting and filtering
- *  - Display role-filtered records (meta-csm sees CS only)
+ *  - Display role-filtered records (only meta-admin sees all teams; every other role sees CS only)
+ *  - Operation filter: Script Execution (records without `operation`) / Translation (operation: 'translation')
  * 
  * Used by: history.html
  * Backend: /api/audit/history (GET), /api/audit/record (POST)
@@ -78,6 +79,12 @@ class ExecutionHistoryManager {
                 tableBody.innerHTML = `<tr><td colspan="10" class="eh-loading" style="color:#ef4444;">❌ Failed to load history. Is the server running?</td></tr>`;
             }
         }
+    }
+
+    // Operation of a record: script-execution records have no `operation` field.
+    // History is common to all operations (no automatic filter); the Operation filter is manual only.
+    _recordOperation(r) {
+        return r && r.operation ? r.operation : 'script_execution';
     }
 
     // -------------------------------------------------------
@@ -170,6 +177,7 @@ class ExecutionHistoryManager {
     // Filter logic
     // -------------------------------------------------------
     _applyFilters() {
+        const operationFilter = (this.container.querySelector('#eh-filter-operation')?.value || '');
         const userFilter = (this.container.querySelector('#eh-filter-user')?.value || '');
         const teamFilter = (this.container.querySelector('#eh-filter-team')?.value || '');
         const tenantFilter = (this.container.querySelector('#eh-filter-tenant')?.value || '');
@@ -178,6 +186,7 @@ class ExecutionHistoryManager {
         const dateToFilter = (this.container.querySelector('#eh-filter-date-to')?.value || '');
 
         this.filteredRecords = this.allRecords.filter(r => {
+            if (operationFilter && this._recordOperation(r) !== operationFilter) return false;
             if (userFilter && r.user !== userFilter) return false;
             if (teamFilter && r.team !== teamFilter) return false;
             if (tenantFilter && r.tenant !== tenantFilter) return false;
@@ -274,6 +283,14 @@ class ExecutionHistoryManager {
             <!-- Filter Bar -->
             <div class="eh-filter-bar">
                 <div class="eh-filter-group">
+                    <label>Operation</label>
+                    <select id="eh-filter-operation" class="eh-filter-select">
+                        <option value="">All Operations</option>
+                        <option value="script_execution">Script Execution</option>
+                        <option value="translation">Translation</option>
+                    </select>
+                </div>
+                <div class="eh-filter-group">
                     <label>Team</label>
                     <select id="eh-filter-team" class="eh-filter-select">
                         <option value="">All Teams</option>
@@ -368,13 +385,23 @@ class ExecutionHistoryManager {
             const passCount = r.passCount ?? 0;
             const failCount = r.failCount ?? 0;
 
+            const isTranslation = this._recordOperation(r) === 'translation';
+            const inputLabel = isTranslation ? '📥 Uploaded File' : '📥 Template';
+            const outputLabel = isTranslation ? '📤 Output File' : '📤 Results';
+
             const inputFileCell = r.inputFile
-                ? `<a class="eh-file-link" href="/api/audit/file?path=${encodeURIComponent(r.inputFile)}" title="${this._esc(r.originalInputFile || this._basename(r.inputFile))}" download style="white-space: nowrap;">📥 Template</a>`
+                ? `<a class="eh-file-link" href="/api/audit/file?path=${encodeURIComponent(r.inputFile)}" title="${this._esc(r.originalInputFile || this._basename(r.inputFile))}" download style="white-space: nowrap;">${inputLabel}</a>`
                 : `<span class="eh-no-file">—</span>`;
 
             const outputFileCell = r.outputFile
-                ? `<a class="eh-file-link" href="/api/audit/file?path=${encodeURIComponent(r.outputFile)}" title="${this._esc(r.originalOutputFile || this._basename(r.outputFile))}" download style="white-space: nowrap;">📤 Results</a>`
+                ? `<a class="eh-file-link" href="/api/audit/file?path=${encodeURIComponent(r.outputFile)}" title="${this._esc(r.originalOutputFile || this._basename(r.outputFile))}" download style="white-space: nowrap;">${outputLabel}</a>`
                 : `<span class="eh-no-file">—</span>`;
+
+            // Translation records: environment, translation ID and error (script records unchanged)
+            const translationDetails = isTranslation
+                ? `<div style="font-size: 0.72rem; color: #64748b; font-weight: 400; margin-top: 2px;">${this._esc(r.environment || '—')}${r.translationId ? ' · ID ' + this._esc(r.translationId) : ''}</div>`
+                  + (r.errorMessage ? `<div style="font-size: 0.72rem; color: #ef4444; font-weight: 400; margin-top: 2px;">${this._esc(r.errorMessage)}</div>` : '')
+                : '';
 
             const consentCell = r.preReqChecked
                 ? `<div class="eh-consent-cell">
@@ -404,7 +431,7 @@ class ExecutionHistoryManager {
                         </div>
                     </td>
                     <td data-label="Date Time" class="eh-datetime">${dateTimeStr}</td>
-                    <td data-label="Script" style="font-weight: 500;">${this._esc(r.script || '—')}</td>
+                    <td data-label="Script" style="font-weight: 500;">${this._esc(r.script || '—')}${translationDetails}</td>
                     <td data-label="Exec. Time" class="eh-duration">${this._esc(r.executionTime || '—')}</td>
                     <td data-label="Files">
                         <div style="display: flex; flex-direction: column; gap: 4px;">

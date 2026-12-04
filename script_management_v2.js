@@ -667,6 +667,7 @@ async function loadScriptByName(filenameKey) {
                 if (conf.passCriteria) {
                     if (document.getElementById('passCriteriaCol')) document.getElementById('passCriteriaCol').value = conf.passCriteria.column || "";
                     if (document.getElementById('passCriteriaValues')) document.getElementById('passCriteriaValues').value = (conf.passCriteria.values || []).join(', ');
+                    refreshPassCriteriaColHint(); // warn-only; never rewrites the saved value
                 } else {
                     if (document.getElementById('passCriteriaCol')) document.getElementById('passCriteriaCol').value = "";
                     if (document.getElementById('passCriteriaValues')) document.getElementById('passCriteriaValues').value = "";
@@ -2763,6 +2764,43 @@ window.addUIOutputRow = function (data = {}) {
 
     container.appendChild(div);
 }
+
+// Pass Criteria column helper: suggests mapped output column names and warns (non-blocking)
+// when the typed column is not one of them. Pass/fail evaluation is unchanged.
+function getMappedOutputColumnNames() {
+    const names = [];
+    document.querySelectorAll('#uiOutputRowsContainer .ui-col-name, #excelOutputRowsContainer .excel-col-name').forEach(el => {
+        const v = (el.value || '').trim();
+        if (v && !names.includes(v)) names.push(v);
+    });
+    return names;
+}
+
+function refreshPassCriteriaColHint() {
+    const input = document.getElementById('passCriteriaCol');
+    const list = document.getElementById('passCriteriaColOptions');
+    const warn = document.getElementById('passCriteriaColWarn');
+    if (!input) return;
+    const names = getMappedOutputColumnNames();
+    if (list) list.innerHTML = names.map(n => `<option value="${n.replace(/"/g, '&quot;')}"></option>`).join('');
+    if (!warn) return;
+    const col = (input.value || '').trim();
+    if (col && names.length > 0 && !names.includes(col)) {
+        warn.textContent = `⚠️ '${col}' is not an output column (${names.join(', ')}). Pass counts only use this rule when a result row has this exact key; otherwise default PASS/SUCCESS/TRUE applies.`;
+        warn.style.display = 'block';
+    } else {
+        warn.textContent = '';
+        warn.style.display = 'none';
+    }
+}
+
+document.addEventListener('focusin', e => { if (e.target && e.target.id === 'passCriteriaCol') refreshPassCriteriaColHint(); });
+document.addEventListener('input', e => {
+    const t = e.target;
+    if (t && (t.id === 'passCriteriaCol' || (t.classList && (t.classList.contains('ui-col-name') || t.classList.contains('excel-col-name'))))) {
+        refreshPassCriteriaColHint();
+    }
+});
 
 function getOutputConfigFromUI() {
     // 1. UI Tab (Dynamic)

@@ -883,8 +883,10 @@
                             <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 15px; align-items: center;">
                                 <div>
                                     <label style="display: block; color: #94a3b8; font-size: 0.75rem; margin-bottom: 4px; font-weight: 600;">Status Column</label>
-                                    <input type="text" id="passCriteriaCol" placeholder="e.g. Status" 
+                                    <input type="text" id="passCriteriaCol" placeholder="e.g. Status" list="passCriteriaColOptions" autocomplete="off"
                                         style="width: 100%; background: #0f172a; border: 1px solid #334155; padding: 8px; color: white; border-radius: 4px; font-size: 0.85rem;">
+                                    <datalist id="passCriteriaColOptions"></datalist>
+                                    <div id="passCriteriaColWarn" style="display: none; color: #f59e0b; font-size: 0.72rem; margin-top: 4px;"></div>
                                 </div>
                                 <div>
                                     <label style="display: block; color: #94a3b8; font-size: 0.75rem; margin-bottom: 4px; font-weight: 600;">Pass Values (comma separated)</label>

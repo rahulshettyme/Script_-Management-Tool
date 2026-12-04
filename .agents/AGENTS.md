@@ -19,5 +19,10 @@
 - Look things up in the SOP first; if missing, find it in code and add it to the SOP in the same task. Update the SOP (and its change log) whenever a change alters documented behavior, and call that edit out.
 - On every code change run `python "Internal Tests/run_regression.py"` (skill: `.agents/skills/regression_guard/SKILL.md` → `.claude/skills/regression-guard/SKILL.md`) and report X/X passing (existing vs new).
 - Shared execution path changes must be opt-in so legacy scripts run exactly as before.
-- `SOP/`, `Internal Tests/`, `.claude/`, `.agents/` are internal: tracked in git, never inside the sync-push folders (`backend/`, `System/`, `Converted Scripts/`, `components/`).
+- `SOP/`, `Internal Tests/`, `.claude/`, `.agents/` are internal: tracked in git, never inside the sync-push folders (`backend/`, `System/`, `Converted Scripts/`, `components/`, `operations/`).
 - Every change response lists: new files, modified files, why, testing risks, impact areas, commit message (message only - never commit/push).
+
+## Operations Rule (see PROJECT_RULES.md)
+- New features never change script execution: add them as a new entry in the Operation dropdown, with files in `operations/<name>/` and routes under `/api/operations/<name>/`.
+- Roles: only `meta-admin` is admin; everyone else (or no role) is a CS user - same rule for team dropdown, history and every operation.
+- `operations/` is deployed: keep it in `sync_links.py` FOLDERS and `publish_release.py` INCLUDE_PATHS.

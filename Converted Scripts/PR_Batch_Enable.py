@@ -1,6 +1,8 @@
+# CONFIG: isMultithreaded = False
+# CONFIG: batchSize = 25
 # CONFIG: enableGeofencing = False
 # CONFIG: allowAdditionalAttributes = False
-# EXPECTED_INPUT_COLUMNS: croppableAreaName, croppableAreaId, farmerId, Status, API response, srPlotId
+# EXPECTED_INPUT_COLUMNS: CA Name, CA ID, farmerId, Status, API response, srPlotId
 
 def run(data, token, env_config):
     import pandas as pd
@@ -11,6 +13,8 @@ def run(data, token, env_config):
     import requests
     import json
     import time
+    import datetime
+    from datetime import timedelta
 
     def _log_req(method, url, **kwargs):
 
@@ -222,70 +226,131 @@ def run(data, token, env_config):
     builtins.wb = wk
     wb = wk
 
-    def process_row(row, status_info=None, batch_error=None):
+    def excel_to_iso_date(val, col_name=None):
         """
-    Standardizes the output row with required UI and Excel columns.
+    Converts an Excel date serial number or a date string to ISO 8601 format (YYYY-MM-DDT00:00:00.000Z).
+    Handles Excel's 1900 leap year bug for numeric serials.
+    Only converts numeric values if the column name implies a date.
     """
-        row['CA Name'] = row.get('croppableAreaName')
-        row['CA ID'] = row.get('croppableAreaId')
-        if batch_error:
-            row['Status'] = 'Failed'
-            row['API response'] = batch_error
-        elif status_info:
-            row['Status'] = status_info.get('status')
-            row['API response'] = status_info.get('message')
-            row['srPlotId'] = status_info.get('_id') or status_info.get('srPlotId')
-        return row
+        if val is None or val == '':
+            return None
+        if isinstance(val, (int, float)):
+            if col_name and any((keyword in col_name.lower() for keyword in ['date', 'dos', 'dob', 'time', 'sowing', 'pruning', 'harvest'])):
+                try:
+                    base_date = datetime.datetime(1899, 12, 30)
+                    dt = base_date + timedelta(days=val)
+                    if val >= 61:
+                        dt -= timedelta(days=1)
+                    return dt.isoformat(timespec='milliseconds') + 'Z'
+                except (ValueError, TypeError):
+                    pass
+            else:
+                return val
+        if isinstance(val, str):
+            val = val.strip()
+            date_formats = ['%Y-%m-%d', '%d-%m-%Y', '%m-%d-%Y', '%Y/%m/%d', '%d/%m/%Y', '%m/%d/%Y', '%Y-%m-%dT%H:%M:%S.%fZ', '%Y-%m-%dT%H:%M:%S.%f', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M']
+            for fmt in date_formats:
+                try:
+                    dt = datetime.datetime.strptime(val, fmt)
+                    return dt.isoformat(timespec='milliseconds') + 'Z'
+                except ValueError:
+                    continue
+        return val
 
     def _user_run(data, token, env_config):
-        headers = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
-        final_output = []
-        for i in range(0, len(data), 25):
-            batch_rows = data[i:i + 25]
-            batch_payload = []
-            for row in batch_rows:
-                try:
-                    batch_payload.append({'croppableAreaId': int(row.get('croppableAreaId')), 'farmerId': int(row.get('farmerId'))})
-                except (ValueError, TypeError):
-                    batch_payload.append({'croppableAreaId': row.get('croppableAreaId'), 'farmerId': row.get('farmerId')})
-            batch_api_url = f'{base_url}/services/farm/api/croppable-areas/plot-risk/batch'
-            try:
-                print(f'[PR_BATCH] Processing batch of {len(batch_payload)} areas...')
-                response = _log_post(batch_api_url, json=batch_payload, headers=headers)
-                if not response.ok:
-                    error_response = response.text
-                    print(f'[PR_BATCH] Failed with status {response.status_code}')
-                    for row in batch_rows:
-                        final_output.append(process_row(row, batch_error=error_response))
+        import builtins
+        builtins.token = token
+        batch_size = 25
+        i = 0
+        while i < len(data):
+            current_batch_payload = []
+            current_batch_original_rows = []
+            batch_end = min(i + batch_size, len(data))
+            for j in range(i, batch_end):
+                row = data[j]
+                ca_id = row.get('CA ID')
+                farmer_id = row.get('farmerId')
+                if ca_id is None or farmer_id is None:
+                    row['Status'] = 'Failed'
+                    row['API response'] = "Missing 'CA ID' or 'farmerId' in Excel row. Skipping this entry for API calls."
                     continue
-                print(f'[PR_BATCH] Success (200). Waiting 10 seconds for processing...')
-                time.sleep(10)
-                ca_ids = [str(item['croppableAreaId']) for item in batch_payload]
-                status_api_url = f'{base_url}/services/farm/api/croppable-areas/async/plot-risk/status'
-                params = {'croppableAreaIds': ','.join(ca_ids)}
-                status_res = _log_get(status_api_url, params=params, headers=headers)
-                if status_res.ok:
-                    status_data_map = status_res.json()
-                    for row in batch_rows:
-                        cid = str(row.get('croppableAreaId'))
-                        if cid in status_data_map and isinstance(status_data_map[cid], list) and (len(status_data_map[cid]) > 0):
-                            individual_status = status_data_map[cid][0]
-                            final_output.append(process_row(row, status_info=individual_status))
+                current_batch_payload.append({'croppableAreaId': int(ca_id), 'farmerId': int(farmer_id)})
+                current_batch_original_rows.append(row)
+            if current_batch_payload:
+                pr_batch_url = f'{base_url}/services/farm/api/croppable-areas/plot-risk/batch'
+                successful_pr_batch_rows_for_status = []
+                print(f'[API_CALL] PR_Batch: POST {pr_batch_url} with {len(current_batch_payload)} items...')
+                try:
+                    pr_batch_response = _log_post(pr_batch_url, headers={'Authorization': f'Bearer {builtins.token}'}, json=current_batch_payload)
+                    if pr_batch_response.ok:
+                        print(f'[API_RESPONSE] PR_Batch: Success (Status: {pr_batch_response.status_code})')
+                        for idx, batch_item in enumerate(current_batch_payload):
+                            original_row = current_batch_original_rows[idx]
+                            original_row['Status'] = 'QUEUED_FOR_PR_STATUS'
+                            successful_pr_batch_rows_for_status.append((original_row, batch_item['croppableAreaId']))
+                    else:
+                        error_message = f'PR_Batch API failed (Status: {pr_batch_response.status_code}). Response: {pr_batch_response.text}'
+                        print(f'[API_ERROR] PR_Batch: {error_message}')
+                        for original_row in current_batch_original_rows:
+                            if original_row.get('Status') != 'Failed':
+                                original_row['Status'] = 'Failed'
+                                original_row['API response'] = error_message
+                except requests.exceptions.RequestException as e:
+                    error_message = f'PR_Batch API request failed: {e}'
+                    print(f'[API_ERROR] PR_Batch: {error_message}')
+                    for original_row in current_batch_original_rows:
+                        if original_row.get('Status') != 'Failed':
+                            original_row['Status'] = 'Failed'
+                            original_row['API response'] = error_message
+                if successful_pr_batch_rows_for_status:
+                    print(f'[DELAY] Waiting 10 seconds before calling PR_Status API for {len(successful_pr_batch_rows_for_status)} IDs...')
+                    time.sleep(10)
+                    pr_status_url = f'{base_url}/services/farm/api/croppable-areas/async/plot-risk/status'
+                    ca_ids_for_status_query = [str(item[1]) for item in successful_pr_batch_rows_for_status]
+                    query_params = {'croppableAreaIds': ','.join(ca_ids_for_status_query)}
+                    print(f'[API_CALL] PR_Status: GET {pr_status_url} with query params: {query_params['croppableAreaIds']}...')
+                    try:
+                        pr_status_response = _log_get(pr_status_url, headers={'Authorization': f'Bearer {builtins.token}'}, params=query_params)
+                        if pr_status_response.ok:
+                            pr_status_data = pr_status_response.json()
+                            print(f'[API_RESPONSE] PR_Status: Success (Status: {pr_status_response.status_code})')
+                            for original_row, ca_id in successful_pr_batch_rows_for_status:
+                                ca_id_str = str(ca_id)
+                                ca_status_list = pr_status_data.get(ca_id_str)
+                                if ca_status_list and isinstance(ca_status_list, list) and (len(ca_status_list) > 0):
+                                    first_status_item = ca_status_list[0]
+                                    plot_risk = first_status_item.get('plotRisk', {})
+                                    status_value = plot_risk.get('status')
+                                    if status_value:
+                                        original_row['Status'] = status_value
+                                    else:
+                                        original_row['Status'] = 'Failed_PR_Status_Missing_PlotRisk_Status'
+                                    message_value = plot_risk.get('message') or plot_risk.get('errorMessage')
+                                    if message_value:
+                                        original_row['API response'] = message_value
+                                    sr_plot_id_value = first_status_item.get('_id') or first_status_item.get('srPlotId')
+                                    if sr_plot_id_value:
+                                        original_row['srPlotId'] = sr_plot_id_value
+                                    else:
+                                        original_row['srPlotId'] = None
+                                else:
+                                    original_row['Status'] = 'Failed_PR_Status_No_Data'
+                                    original_row['API response'] = f"No status data found for CA ID '{ca_id_str}' in PR_Status response. Raw response may vary."
+                                    print(f"[WARNING] PR_Status: No detailed status data found for CA ID '{ca_id_str}'.")
                         else:
-                            row['Status'] = 'NOT_FOUND'
-                            row['API response'] = 'No status returned for this ID'
-                            final_output.append(process_row(row))
-                else:
-                    status_error = f'Status API Error: {status_res.status_code} - {status_res.text}'
-                    print(f'[PR_STATUS] API Call failed: {status_error}')
-                    for row in batch_rows:
-                        final_output.append(process_row(row, batch_error=status_error))
-            except Exception as e:
-                print(f'[EXCEPTION] Error during batch processing: {str(e)}')
-                for row in batch_rows:
-                    final_output.append(process_row(row, batch_error=str(e)))
-        return final_output
-    "\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n  - UI Column 'CA Name': Set to 'croppableAreaName' (Logic: croppableAreaName from excel)\n  - UI Column 'CA ID': Set to 'croppableAreaId' (Logic: croppableAreaId from excel)\n  - UI Column 'Status': Set to 'data.status' (Logic: data.status of PR_Status API)\n- Excel Output Definition:\n   - Column 'Status': Set to 'data.status' (Logic: data.status of PR_Status API)\n   - Column 'API response': Set to 'data.message' (Logic: data.message of PR_Status API)\n   - Column 'srPlotId': Set to 'data._id or data.srPlotId' (Logic: data._id or data.srPlotId of PR_Status API)\n"
+                            error_message = f'PR_Status API failed (Status: {pr_status_response.status_code}). Response: {pr_status_response.text}'
+                            print(f'[API_ERROR] PR_Status: {error_message}')
+                            for original_row, _ in successful_pr_batch_rows_for_status:
+                                original_row['Status'] = 'Failed_PR_Status_API_Error'
+                                original_row['API response'] = error_message
+                    except requests.exceptions.RequestException as e:
+                        error_message = f'PR_Status API request failed: {e}'
+                        print(f'[API_ERROR] PR_Status: {error_message}')
+                        for original_row, _ in successful_pr_batch_rows_for_status:
+                            original_row['Status'] = 'Failed_PR_Status_Request_Error'
+                            original_row['API response'] = error_message
+            i = batch_end
+        return data
     res = _user_run(data, token, env_config)
     try:
         if res is None and hasattr(builtins, 'data_df'):

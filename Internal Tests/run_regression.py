@@ -66,6 +66,8 @@ def check_syntax():
     print('\n1. Syntax', flush=True)
     js = ['script.js', 'script_management_v2.js', 'script_dashboard.js', 'backend/api.js', 'System/server.js']
     js += sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, 'components', '*.js')))
+    # Operations dropdown features (Translation, ...)
+    js += sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, 'operations', '**', '*.js'), recursive=True))
     for rel in js:
         if os.path.exists(os.path.join(ROOT, rel)):
             code, out = run(['node', '--check', rel])

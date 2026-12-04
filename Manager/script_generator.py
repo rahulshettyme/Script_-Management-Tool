@@ -186,6 +186,41 @@ def _call_gemini_with_candidates(api_key, models_to_try, payload):
                 time.sleep(1)
     return False, None, last_err
 
+def _response_mapping_rules(output_config=None):
+    """Prompt rules for resolving API response field paths and pass criteria.
+    Only affects NEW generations/updates; already-generated scripts are untouched."""
+    rules = (
+        "\n\nCRITICAL RESPONSE FIELD RESOLUTION (applies when description inputs disagree):"
+        "\n- Precedence for the path of each output field: (1) Output Mapping value/logic for that field, "
+        "(2) Step Instructions, (3) 'Expected Response' sample. The Expected Response is only an illustrative "
+        "sample and may be outdated; if it conflicts with a mapped path, FOLLOW THE MAPPING / INSTRUCTIONS."
+        "\n- Resolve EVERY output field INDEPENDENTLY from its own mapping. A prefix such as 'data.' means the "
+        "response item itself. Example: 'data.plotRisk.status' -> (item.get('plotRisk') or {}).get('status'); "
+        "'data._id or data.srPlotId' -> item.get('_id') or item.get('srPlotId') (top level of the item)."
+        "\n- NEVER apply one field's nesting (e.g. a 'plotRisk' wrapper) to another field whose mapping does not "
+        "mention it. Do NOT substitute a nested object for the whole item (e.g. `(item.get('plotRisk') or item)`) "
+        "when reading fields mapped at the top level."
+        "\n\nCRITICAL STEP FLOW (which rows continue to the next step):"
+        "\n- Decide whether a row/batch proceeds to the next step EXACTLY as the Step Instructions say "
+        "(e.g. 'go to next API if the status code is 200' -> check `response.ok` / the status code only)."
+        "\n- NEVER infer the continue/skip condition from an 'Expected Response' sample or from the Pass Criteria, "
+        "and never iterate over a response's keys assuming they are row IDs unless the Instructions say so."
+        "\n\nCRITICAL ROW KEY ACCESS:"
+        "\n- Blank Excel cells are OMITTED from the 'row' dict, so ANY column (input or output, e.g. 'Status', "
+        "'API response') may be missing. ALWAYS read row values with `row.get('Col')`, NEVER `row['Col']` - "
+        "this includes keys the script set itself on some rows only (e.g. `results[key].get('Status')`). "
+        "Writing with `row['Col'] = value` is fine."
+    )
+    pc = (output_config or {}).get('passCriteria') if isinstance(output_config, dict) else None
+    if isinstance(pc, dict) and pc.get('column') and pc.get('values'):
+        vals = ', '.join(str(v) for v in pc.get('values') if str(v).strip())
+        rules += (
+            f"\n- PASS CRITERIA (UI result counting only): the UI counts a row as Pass when output key '{pc['column']}' "
+            f"equals one of: {vals} (case-insensitive). Write the raw API value into that key exactly as received. "
+            "Use this ONLY for the final result value / Pass-Fail log text - NEVER to decide which rows go to the next step."
+        )
+    return rules
+
 def generate_script(description, is_multithreaded=True, input_columns=None, allow_additional_attributes=False, enable_geofencing=False, output_config=None, output_columns=None):
     api_key = get_gemini_api_key()
     if not api_key: return generate_heuristic_script(description)
@@ -238,6 +273,7 @@ def generate_script(description, is_multithreaded=True, input_columns=None, allo
              prompt += f"\n- Key '{m['colName']}': {m['logic']} (Source Value: {m['value']})"
         prompt += "\nEnsure these keys exist in the 'row' dictionary returned by process_row. Do not output 'Name', 'Code', 'Response' unless explicitly asked."
         prompt += "\nCRITICAL: Do NOT create duplicate output keys with minor variations (e.g. 'Farmer ID' and 'FarmerID'). If 'Farmer ID' is required by the UI and mentioned in input columns, use ONLY that key. Do not add 'FarmerID' as a separate key."
+    prompt += _response_mapping_rules(output_config)
 
     if output_columns:
         if isinstance(output_columns, str):
@@ -645,6 +681,7 @@ def update_script_with_ai(existing_code, description, is_multithreaded=True, inp
         for m in ui_mapping:
              prompt += f"\n- '{m['colName']}': {m['logic']} (Source: {m['value']})"
         prompt += "\nCRITICAL: Do NOT create duplicate output keys with minor variations (e.g. 'Farmer ID' and 'FarmerID'). If 'Farmer ID' is required by the UI, use ONLY that key. Do not add 'FarmerID' as a separate key."
+    prompt += _response_mapping_rules(output_config)
 
     if output_columns:
         if isinstance(output_columns, str):

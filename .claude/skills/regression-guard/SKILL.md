@@ -18,6 +18,8 @@ Run everything from the project root.
      → every existing script runs through it: **highest risk**.
    - **Creation tool** (`script_generator.py`, `script_converter.py`, `script_management_v2.js`, register/save-draft routes)
      → affects newly generated/registered scripts only; existing files in `Converted Scripts/` must not change.
+   - **Operations dropdown** (`operations/**`, `#operation-bar`/`#operation-view-*`, `/api/operations/*`)
+     → must not touch the execution path; role rule = only `meta-admin` is admin. Test: `Internal Tests/js/operations_translation.test.js`.
    - **Master flow only** (`QA_Data_Setup_Master.py`, `components/master_flow.js`, `#master-flow-config`, data-generate routes).
 
 ## 2. Legacy-safety review checklist (block the change if any answer is "no")

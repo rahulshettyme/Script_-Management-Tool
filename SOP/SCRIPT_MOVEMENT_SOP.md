@@ -15,6 +15,7 @@ Audited against code on 2026-10-01. Files: `backend/api.js`, `System/scripts_reg
 | `Converted Scripts/master_components/` | Byte-identical step copies used by `QA_Data_Setup_Master.py` and `Area_Audit_and_Edit_CA_Combined.py` (`Area_Audit_CA.py` copy) | **Yes** (git whitelisted) |
 | `components/` | Shared Python (`master_search`, `attribute_utils`, `geofence_utils`) + JS (`master_flow`, `executor_v2`, ...) | **Yes** |
 | `backend/` | `api.js` (all routes) | **Yes** |
+| `operations/` | Operations dropdown features (Translation, ...): pages, JS, `/api/operations/*` routes | **Yes** |
 | `System/` | `server.js`, `scripts_registry.json`, `db.json` (env URLs, SSO, master_data_config, saved locations), `secrets.json` (keys) | **Yes** except `secrets.json`, `audittrail*.json`, `*.txt`, `*.bak` |
 | `Manager/` | Tooling (generator, converter, analyzer, reverser, tests) | Only `runner_bridge.py` |
 | `temp_data/` | Per-run `run_data_<ts>.json`, deleted after each run | No |
@@ -53,17 +54,17 @@ or is `Both` (missing team defaults to QA). **`Unassigned` = hidden.**
 
 ## 4. Sync push / pull & deployment
 - **`sync_push.bat` → `sync_links.py`**: breaks old junction links, deletes target `System/secrets.json`, then
-  `robocopy /MIR` for `backend`, `System`, `Converted Scripts`, `components` (excluding `*.log *.txt *.bak
+  `robocopy /MIR` for `backend`, `System`, `Converted Scripts`, `components`, `operations` (excluding `*.log *.txt *.bak
   secrets.json audittrail*.json`, `__pycache__ .git .vscode`), and copies root files `Manager/runner_bridge.py`,
   `createbulkdata.html`, `script.js`, `style.css`, `package.json`, `requirements.txt`, `logo.png`.
   Target: `..\Cropin Cloud Github\QA-Ops_Workbench`.
 - **`sync_pull.bat` (`--back`)** mirrors the deploy repo **over local with deletion** - local-only files in
-  the four folders are removed. Commit/back up local work first.
+  the five folders are removed. Commit/back up local work first.
 - **`publish_release.py`** (alternative): copies `INCLUDE_PATHS`; unlike sync it **does** copy `*.txt`,
   `*.bak`, `audittrail*.json`, `TEST_*.py`. Run from the project root.
 - **Production**: `.github/workflows/prod-workflow.yaml` builds the Docker image from the deploy repo on push to
   `main`; `Dockerfile` does `COPY . .` (so anything inside the deploy repo ships).
-- **New internal-only content** must live outside the four synced folders (e.g. `SOP/`, `Internal Tests/`).
+- **New internal-only content** must live outside the five synced folders (e.g. `SOP/`, `Internal Tests/`).
   **New runtime content** inside a synced folder must also be checked against **both** `.gitignore` files
   (`git check-ignore -v <path>` in this repo and in QA-Ops_Workbench - the deploy repo's `.gitignore` is NOT synced).
 
@@ -85,6 +86,8 @@ or is `Both` (missing team defaults to QA). **`Unassigned` = hidden.**
 | M7 | Registry names are inconsistent (`'Generate Coordinates.py'`, `PR Enable.py` with a space). |
 
 ## 7. Change log
+- 2026-12-04 - New deployed folder `operations/` added to `sync_links.py` `FOLDERS` and `publish_release.py`
+  `INCLUDE_PATHS`; not ignored by either `.gitignore`.
 - 2026-09-27 - `.gitignore` (both repos): `!Converted Scripts/master_components/` so master step copies deploy.
 - 2026-09-27 - Registry: added `QA Data Setup (Master)` (team QA, `isMasterFlow`, uiMapping).
 - 2026-10-01 - Added internal-only `SOP/`, `Internal Tests/`, `.claude/skills/regression-guard/` (not synced).

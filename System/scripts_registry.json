@@ -1226,8 +1226,8 @@
     "team": "Both",
     "description": "This scripts uses batch API to enable 25 plots at a time like UI and runs without threading to avoid overloading of system",
     "expected_columns": [
-      "croppableAreaName",
-      "croppableAreaId",
+      "CA Name",
+      "CA ID",
       "farmerId",
       "Status",
       "API response",
@@ -1235,12 +1235,12 @@
     ],
     "columns": [
       {
-        "name": "croppableAreaName",
+        "name": "CA Name",
         "type": "Mandatory",
         "description": "Auto-detected"
       },
       {
-        "name": "croppableAreaId",
+        "name": "CA ID",
         "type": "Mandatory",
         "description": "Auto-detected"
       },
@@ -1276,31 +1276,31 @@
       "uiMapping": [
         {
           "colName": "CA Name",
-          "value": "croppableAreaName",
-          "logic": "croppableAreaName from excel"
+          "value": "CA Name",
+          "logic": "CA Name from excel"
         },
         {
           "colName": "CA ID",
-          "value": "croppableAreaId",
-          "logic": "croppableAreaId from excel"
+          "value": "CA ID",
+          "logic": "CA ID from excel"
         },
         {
           "colName": "Status",
-          "value": "data.status",
-          "logic": "data.status of PR_Status API"
+          "value": "data.plotRisk.status",
+          "logic": "data.plotRisk.status of PR_Status API"
         }
       ],
       "aiInstructions": "",
       "excelMapping": [
         {
           "colName": "Status",
-          "value": "data.status",
-          "logic": "data.status of PR_Status API"
+          "value": "data.plotRisk.status",
+          "logic": "data.plotRisk.status of PR_Status API"
         },
         {
           "colName": "API response",
-          "value": "data.message",
-          "logic": "data.message of PR_Status API"
+          "value": "data.plotRisk.message",
+          "logic": "data.plotRisk.message of PR_Status API"
         },
         {
           "colName": "srPlotId",
@@ -1317,7 +1317,9 @@
         ]
       }
     },
-    "generation_prompt": "Script Name: PR Batch Enable\nExcel Columns: croppableAreaName, croppableAreaId, farmerId, Status, API response, srPlotId\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA Name': Set to 'croppableAreaName' (Logic: croppableAreaName from excel)\n- UI Column 'CA ID': Set to 'croppableAreaId' (Logic: croppableAreaId from excel)\n- UI Column 'Status': Set to 'data.status' (Logic: data.status of PR_Status API)\n- Excel Output Definition:\n   - Column 'Status': Set to 'data.status' (Logic: data.status of PR_Status API)\n   - Column 'API response': Set to 'data.message' (Logic: data.message of PR_Status API)\n   - Column 'srPlotId': Set to 'data._id or data.srPlotId' (Logic: data._id or data.srPlotId of PR_Status API)\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: PR_Batch\n  - Call POST /services/farm/api/croppable-areas/plot-risk/batch\n  - Payload Type: JSON\n  - Payload Example: [{\"croppableAreaId\":5954054,\"farmerId\":1651},{\"croppableAreaId\":5956751,\"farmerId\":1651},{\"croppableAreaId\":5954058,\"farmerId\":1651},{\"croppableAreaId\":5955702,\"farmerId\":1651},{\"croppableAreaId\":5955703,\"farmerId\":1651}]\n  - Expected Response: {  \"createdAt\" : \"2026-04-21T14:46:36.607+00:00\",  \"id\" : \"69e78dccd06e715d3e196868\",  \"eventType\" : \"PLOTRISK_ENABLEMENT\",  \"status\" : \"QUEUED\",  \"updatedAt\" : \"2026-04-21T14:46:36.607+00:00\"}\n  - Instructions: construct payload using croppableAreaId and farmerId in excel.  For each API Call, create a body with maximum of 25 croppableAreaId -farmerId combinations and then go to next API if the status code is 200 If PR_Batch is failed (not status 200), write entire response for each 'croppableAreaId' in 'API response' column and mark 'Status' column as 'Failed'. Do not process these croppableAreaIds for next step\n\nStep 2 [API]:\n  - Step/Variable Name: PR_Status\n  - Call GET /services/farm/api/croppable-areas/async/plot-risk/status\n  - Payload Type: QUERY\n  - Delay: Wait for 10 seconds before hitting this API.\n  - Payload Example: croppableAreaIds=5954054,5956751,5954058,5955702,5955703\n  - Expected Response: {    \"5954058\": [        {            \"_id\": \"17126151455954058\",            \"error\": \"VALIDATION_FAILED\",            \"orgId\": \"sf_plus_qazone2\",            \"status\": \"FAILED\",            \"message\": \"Missing planet crop health model data, cropId: 315,countryCode: IN\",            \"features\": [                \"PLOTRISK\",                \"GERMINATION\"            ],            \"providers\": [                \"planet\",                \"sentinel2\"            ],            \"germinationEnabled\": true        }    ],    \"5955703\": [        {            \"error\": \"caauditnull\",            \"status\": \"SF_VALIDATION_FAILED\",            \"message\": \"CroppableArea not Audited\",            \"features\": [                \"PLOTRISK\"            ],            \"srPlotId\": \"17126151455955703\"        }    ],    \"5955702\": [        {            \"error\": \"cadatesnull\",            \"status\": \"SF_VALIDATION_FAILED\",            \"message\": \"Date of Sowing cannot be null\",            \"features\": [                \"PLOTRISK\"            ],            \"srPlotId\": \"17126151455955702\"        }    ],    \"5956751\": [        {            \"_id\": \"17126151455956751\",            \"orgId\": \"sf_plus_qazone2\",            \"status\": \"IN_PROGRESS\",            \"message\": \"Boundary Creation Successful\",            \"features\": [                \"PLOTRISK\",                \"GERMINATION\"            ],            \"providers\": [                \"planet\",                \"sentinel2\"            ],            \"plotriskEnabled\": true,            \"germinationEnabled\": true        }    ],    \"5954054\": [        {            \"error\": \"varietynull\",            \"status\": \"SF_VALIDATION_FAILED\",            \"message\": \"Croppable Area does not have a variety\",            \"features\": [                \"PLOTRISK\"            ],            \"srPlotId\": \"17126151455954054\"        }    ]}\n  - Instructions: Process this for the croppableAreaIds for which PR_Batch API status code was 200. below are the steps: 1. Hit the PR_Status with same croppableAreaIds used in each batch in PR_Batch API 2. From response, read response for each individual croppableAreaId passed in the API 3. Write response's 'status' attribute value in excel 'Status' column. Consider status 'IN_PROGRESS' and 'QUEUED' as pass counts in UI output 4. Write response's 'message' attribute value in 'API response' column.  5. if attribute '_id' or 'srPlotId' is present, write its value in excel 'srPlotId' column\n\n"
+    "generation_prompt": "Script Name: PR Batch Enable\nExcel Columns: CA Name, CA ID, farmerId, Status, API response, srPlotId\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA Name': Set to 'CA Name' (Logic: CA Name from excel)\n- UI Column 'CA ID': Set to 'CA ID' (Logic: CA ID from excel)\n- UI Column 'Status': Set to 'data.plotRisk.status' (Logic: data.plotRisk.status of PR_Status API)\n- Excel Output Definition:\n   - Column 'Status': Set to 'data.plotRisk.status' (Logic: data.plotRisk.status of PR_Status API)\n   - Column 'API response': Set to 'data.plotRisk.message' (Logic: data.plotRisk.message of PR_Status API)\n   - Column 'srPlotId': Set to 'data._id or data.srPlotId' (Logic: data._id or data.srPlotId of PR_Status API)\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: PR_Batch\n  - Call POST /services/farm/api/croppable-areas/plot-risk/batch\n  - Payload Type: JSON\n  - Payload Example: [{\"croppableAreaId\":5954054,\"farmerId\":1651},{\"croppableAreaId\":5956751,\"farmerId\":1651},{\"croppableAreaId\":5954058,\"farmerId\":1651},{\"croppableAreaId\":5955702,\"farmerId\":1651},{\"croppableAreaId\":5955703,\"farmerId\":1651}]\n  - Expected Response: {  \"createdAt\": \"2026-11-27T09:33:16.017+00:00\",  \"id\": \"6b094e5c7f15a232b0bc520a\",  \"eventType\": \"PLOTRISK_ENABLEMENT\",  \"status\": \"QUEUED\",  \"updatedAt\": \"2026-11-27T09:33:16.017+00:00\"}\n  - Instructions: construct payload using croppableAreaId and farmerId in excel.  For each API Call, create a body with maximum of 25 croppableAreaId -farmerId combinations and then go to next API if the status code is 200 If PR_Batch is failed (not status 200), write entire response for each 'croppableAreaId' in 'API response' column and mark 'Status' column as 'Failed'. Do not process these croppableAreaIds for next step\n\nStep 2 [API]:\n  - Step/Variable Name: PR_Status\n  - Call GET /services/farm/api/croppable-areas/async/plot-risk/status\n  - Payload Type: QUERY\n  - Delay: Wait for 10 seconds before hitting this API.\n  - Payload Example: croppableAreaIds=5954054,5956751,5954058,5955702,5955703\n  - Expected Response: {  \"4241302\": [    {      \"_id\": \"6491134241302\",      \"orgId\": \"sf_plus_asp\",      \"plotRisk\": {        \"status\": \"IN_PROGRESS\",        \"message\": \"Boundary Creation Successful\"      }    }  ],  \"4236302\": [    {      \"plotRisk\": {        \"status\": \"FAILED\",        \"errorCode\": \"caauditnull\",        \"errorMessage\": \"CroppableArea not Audited\",        \"updatedDateTime\": \"2026-11-27 08:16:49.342000\"      },      \"srPlotId\": \"6491134236302\",      \"updatedDateTime\": \"2026-11-27 08:16:49.342000\"    },    {      \"srPlotId\": null,      \"plotRisk\": {        \"status\": \"SR_NOT_ENABLED\",        \"error\": \"sridnull\",        \"message\": \"Satellite data is not enabled for this CA.\"      }    }  ],  \"3734952\": [    {      \"_id\": \"6491133734952\",      \"orgId\": \"sf_plus_asp\",      \"plotRisk\": {        \"status\": \"FAILED\",        \"message\": \"Missing planet crop health model data, cropId: 19,countryCode: IN\",        \"error\": \"VALIDATION_FAILED\"      }    },    {      \"srPlotId\": null,      \"plotRisk\": {        \"status\": \"SR_NOT_ENABLED\",        \"error\": \"sridnull\",        \"message\": \"Satellite data is not enabled for this CA.\"      }    }  ]}\n  - Instructions: Process this for the croppableAreaIds for which PR_Batch API status code was 200. below are the steps: 1. Hit the PR_Status with same croppableAreaIds used in each batch in PR_Batch API 2. From response, read response for each individual croppableAreaId passed in the API 3. Write response's 'plotRisk.status' attribute value in excel 'Status' column. Consider status 'IN_PROGRESS' and 'QUEUED' as pass counts in UI output 4. Write response's 'plotRisk.message' attribute value in 'API response' column.  5. if attribute '_id' or 'srPlotId' is present, write its value in excel 'srPlotId' column\n\n",
+    "outputColumns": [],
+    "allowLargeBatch": false
   },
   {
     "name": "Get PR Status",

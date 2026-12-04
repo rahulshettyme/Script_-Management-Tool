@@ -18,7 +18,8 @@ INCLUDE_PATHS = [
     "System",           # Whole folder
     "Manager",          # Whole folder (filtered inside)
     "Converted Scripts",# Whole folder (filtered inside)
-    "components"        # Whole folder
+    "components",       # Whole folder
+    "operations"        # Whole folder (Operations dropdown: Translation, ...)
 ]
 
 DEFAULT_TARGETS = [

@@ -2662,6 +2662,9 @@ module.exports = function (app) {
         }
     };
 
+    // Operations dropdown (Translation, ...): separate routes under /api/operations/*, sharing audit storage.
+    require('../operations/routes')(app, { readAuditTrail, writeAuditTrail, saveAuditFile });
+
     // POST /api/audit/record — Record a completed execution
     app.post('/api/audit/record', async (req, res) => {
         try {
@@ -2724,7 +2727,8 @@ module.exports = function (app) {
             const trail = await readAuditTrail(isLocal);
 
             let records = trail.records || [];
-            if (role === 'meta-csm') {
+            // Only the admin role sees every team; any other role (or none) sees CS Team records only.
+            if (role !== 'meta-admin') {
                 records = records.filter(r => r.team === 'cs_team');
             }
             records = [...records].sort((a, b) => new Date(b.dateTime) - new Date(a.dateTime));

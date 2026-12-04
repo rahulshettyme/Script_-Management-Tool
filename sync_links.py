@@ -9,7 +9,8 @@ SRC_BASE = r'C:\Users\rahul.shetty\Documents\Important\AntiGravity\Data Generate
 DST_BASE = r'C:\Users\rahul.shetty\Documents\Important\AntiGravity\Cropin Cloud Github\QA-Ops_Workbench'
 
 # Folders to sync (Whole directories)
-FOLDERS = ['backend', 'System', 'Converted Scripts', 'components']
+# 'operations' = Operations dropdown features (Translation, ...) - see PROJECT_RULES.md
+FOLDERS = ['backend', 'System', 'Converted Scripts', 'components', 'operations']
 
 # Individual files to sync (Root only)
 FILES = [

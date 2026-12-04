@@ -1,0 +1,49 @@
+/* =============================================================================
+   Operations dropdown (createbulkdata.html) — styles for the selector and operation views only.
+   Every selector is scoped to the new elements so the Script Execution workbench is untouched.
+   ============================================================================= */
+
+/* Hides workbench blocks that do not belong to the selected operation.
+   Separate from .hidden so script.js's own show/hide state is never overwritten. */
+.op-hidden {
+    display: none !important;
+}
+
+#operation-bar.operation-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 1.25rem 0 1.25rem;
+    padding: 0.75rem 1rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+#operation-bar label {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #264554;
+    white-space: nowrap;
+    margin: 0;
+}
+
+#operation-bar #operation-select {
+    width: 280px;
+    max-width: 100%;
+}
+
+#operation-bar #operation-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.operation-view .operation-frame {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 200px);
+    min-height: 640px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f4f6f9;
+}

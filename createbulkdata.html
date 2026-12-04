@@ -14,6 +14,8 @@
     <link rel="stylesheet" href="components/login_component.css">
     <link rel="stylesheet" href="components/execution_history.css">
     <link rel="stylesheet" href="components/results_filter.css">
+    <!-- Operations dropdown (Translation, ...) - all new operations live in operations/ -->
+    <link rel="stylesheet" href="operations/operations.css">
     <style>
         body {
             background-color: #ffffff !important;
@@ -727,6 +729,20 @@
         <!-- Workbench View -->
         <div id="workbench-view">
 
+        <!-- Operation selector (operations/operation_switcher.js). "Script Execution" = existing workbench below. -->
+        <div id="operation-bar" class="operation-bar">
+            <label for="operation-select">Operation</label>
+            <select id="operation-select" class="material-input" autocomplete="off">
+                <option value="script_execution" selected>Script Execution</option>
+                <option value="translation">Translation</option>
+            </select>
+        </div>
+
+        <!-- Operation: Translation (loaded on first use) -->
+        <div id="operation-view-translation" class="operation-view op-hidden">
+            <iframe id="translation-frame" class="operation-frame" title="Translation"></iframe>
+        </div>
+
         <!-- Main Two-Column Layout -->
         <div class="main-layout-grid">
             <!-- LEFT COLUMN: Configuration -->
@@ -739,7 +755,8 @@
                     <select id="data-needed-for" class="material-input">
                         <option value="" disabled selected>Select Team</option>
                         <option value="cs_team">CS Team</option>
-                        <option value="qa_team">QA Team</option>
+                        <!-- Hidden until the admin role (meta-admin) is received; see applyRoleBasedDropdown -->
+                        <option value="qa_team" hidden disabled>QA Team</option>
                     </select>
                 </div>
 
@@ -1262,6 +1279,7 @@
     <script src="components/results_filter.js"></script>
     <script src="script.js"></script>
     <script src="components/master_flow.js"></script>
+    <script src="operations/operation_switcher.js"></script>
 </body>
 
 </html>

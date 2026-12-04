@@ -18,7 +18,20 @@ For every change implemented in this codebase, the developer/agent MUST provide 
 - **SOP update on change:** if a change alters behavior an SOP documents, update that SOP (incl. its change log)
   in the same task and call the SOP edit out explicitly in the response.
 - **Internal only:** `SOP/`, `Internal Tests/`, `.claude/` and `.agents/` are tracked in git but must never be
-  placed inside the folders copied by sync push (`backend/`, `System/`, `Converted Scripts/`, `components/`).
+  placed inside the folders copied by sync push (`backend/`, `System/`, `Converted Scripts/`, `components/`, `operations/`).
+
+## Operations Rule (new features) - STRICT
+- **Do not change script execution** to add a new feature. Every new capability (e.g. Translation for the CS team)
+  is a new entry in the **Operation** dropdown of `createbulkdata.html`; "Script Execution" stays the default.
+- Build it segregated: files in `operations/<name>/`, an entry in `OPERATIONS` (`operations/operation_switcher.js`),
+  its own view container (iframe), backend routes only under `/api/operations/<name>/...` registered in
+  `operations/routes.js`. No edits to `script.js` execute/render/export, `executor_v2.js`, `/api/scripts/execute`,
+  `runner_bridge.py` for it.
+- **Roles:** only `meta-admin` is admin; any other role or no role is a normal (CS) user. Apply the same rule to
+  every operation, the team dropdown and Execution History (`QAOpsOperations.isAdmin()`).
+- **Deployment:** `operations/` is synced by `sync_push.bat` (`sync_links.py` `FOLDERS`) and `publish_release.py`
+  (`INCLUDE_PATHS`). Any new deployable folder/root file must be added to both lists and checked against both
+  `.gitignore` files. Document the operation in `SOP/` (see `SOP/TRANSLATION_SOP.md`).
 
 ## Testing Rules
 - **No Feature Automation Testing:** Do not perform browser-based or feature automation testing after code changes/fixes are made.

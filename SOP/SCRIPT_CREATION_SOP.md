@@ -59,6 +59,10 @@ code re-reads them via `syncUIFromCode`):
 
 **Output mapping** (`getOutputConfigFromUI`): `{ uiMapping[], excelMapping[], aiInstructions,
 isDynamicUI: true, passCriteria: {column, values[]} | null }`. `uiMapping` = the columns the bulk page shows.
+**Pass Criteria column** must be an exact output key (UI/Excel column name, e.g. `Status`); the grid only applies
+the custom values when a result row has that exact key, otherwise it silently uses default PASS/SUCCESS/TRUE. The field
+suggests mapped column names (datalist) and shows a non-blocking warning for an unmapped name; it never rewrites the
+saved value and evaluation is unchanged (2026-11-27).
 
 **Prompt** = `buildDescriptionFromSteps()` (~2095): `Script Name`, `Excel Columns`, an
 `OUTPUT MAPPING CONFIGURATION:` block, then one `Step N [TYPE]:` block per step. This text is saved as
@@ -84,6 +88,14 @@ isDynamicUI: true, passCriteria: {column, values[]} | null }`. `uiMapping` = the
   from the current UI.
 - **Header written**: `# AI Generated - <IST>`, `# CONFIG: enableGeofencing`, `# CONFIG: allowAdditionalAttributes`,
   `# EXPECTED_INPUT_COLUMNS:`. `isMultithreaded` / `batchSize` / `groupByColumn` CONFIG lines are added by the UI.
+- **Response field precedence** (`_response_mapping_rules`, both generate and update prompts): per-field path comes
+  from Output Mapping > Step Instructions > Expected Response sample (sample = illustrative only, may be stale); each
+  field is resolved independently (a `plotRisk` wrapper on one field is never applied to `_id`/`srPlotId`). When
+  `passCriteria` is set it is passed to the AI so the script's Pass/Fail logs match the UI rule. (2026-11-27)
+- **Step flow + row keys** (same block): whether a row continues to the next step follows the Step Instructions
+  literally (e.g. status code 200), never an Expected Response sample or the Pass Criteria (pass criteria = UI
+  result counting only). Blank Excel cells are omitted from the row dict (`sheet_to_json` without `defval`, left
+  unchanged to protect existing scripts), so generated code must read with `row.get()`, never `row['Col']`. (2026-11-27)
 - Output: `{"status":"success","script":...}` on stdout (no delimiter needed; parsed as last JSON).
 
 ---
@@ -135,3 +147,5 @@ isDynamicUI: true, passCriteria: {column, values[]} | null }`. `uiMapping` = the
 - 2026-09-27 - `script_generator.py`: force IPv4 for outbound calls (fixes "Generating..." hang).
 - 2026-09-27 - `/api/scripts/generate`: 5-minute timeout, stderr capture, spawn-error handling, single response.
 - 2026-09-27 - PROJECT_RULES: strict no-manual-script-edit rule (fix the tool, regenerate).
+- 2026-11-27 - `script_generator.py`: response-field precedence rules + pass criteria in prompt (RCA: PR Batch Enable wrote null Status / empty srPlotId from a stale flat Expected Response). Onboarding: Pass Criteria column suggestions + unmapped-column warning (warn-only). Existing scripts unaffected.
+- 2026-11-27 - `script_generator.py`: step-flow rule (continue-to-next-step per Instructions only) and row-key rule (`row.get()`; blank Excel cells are omitted). RCA: PR Batch Enable skipped PR_Status (sample in wrong step) and crashed with KeyError 'Status'.

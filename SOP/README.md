@@ -1,7 +1,7 @@
 # Data Generate - Internal SOPs
 
 **Internal only.** This folder is tracked in the source git repo but is **not** deployed:
-`sync_push.bat` → `sync_links.py` copies only `backend/`, `System/`, `Converted Scripts/`, `components/`
+`sync_push.bat` → `sync_links.py` copies only `backend/`, `System/`, `Converted Scripts/`, `components/`, `operations/`
 and a fixed list of root files to `..\Cropin Cloud Github\QA-Ops_Workbench`; `publish_release.py` copies
 only its `INCLUDE_PATHS` whitelist. Never move these files into one of those synced folders.
 
@@ -12,6 +12,8 @@ only its `INCLUDE_PATHS` whitelist. Never move these files into one of those syn
 | [SCRIPT_EXECUTION_SOP.md](SCRIPT_EXECUTION_SOP.md) | Bulk data page → `/api/scripts/execute` → `runner_bridge.py` → results/export/audit |
 | [QA_DATA_SETUP_MASTER_SOP.md](QA_DATA_SETUP_MASTER_SOP.md) | The QA Data Setup (Master) flow: step copies, phases, pickers, counter rule |
 | [AREA_AUDIT_EDIT_CA_COMBINED_SOP.md](AREA_AUDIT_EDIT_CA_COMBINED_SOP.md) | Area Audit + Edit CA (Combined) script: export input, skip rules, output |
+| [TRANSLATION_SOP.md](TRANSLATION_SOP.md) | Operations dropdown (rule for new features), roles, Translation operation + its execution history |
+| [TRANSLATION_SPEC.md](TRANSLATION_SPEC.md) | Original TechOps Translation spec + verbatim source (replica reference, test-enforced) |
 
 Related internal tooling:
 - Regression suite: `python "Internal Tests/run_regression.py"` (see `.claude/skills/regression-guard/SKILL.md`)
