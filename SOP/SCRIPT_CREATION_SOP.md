@@ -15,7 +15,7 @@ Audited against code on 2026-10-01. Files: `script_management.html`, `script_man
 ```
 Script Management page
   define steps + columns + output mapping + flags
-        │  Generate Script ──► POST /api/scripts/generate ──► Manager/script_generator.py (Gemini)
+        │  Generate Script ──► POST /api/scripts/generate ──► Manager/script_generator.py (AI source: Gemini-1/2, Claude CLI/API)
         ▼                                                     (code returned to hidden #pythonCode)
   Proceed to Test ──► POST /api/scripts/save-draft ──► Draft Scripts/<name>.py + <name>.py.meta.json (raw code)
         ▼
@@ -73,17 +73,47 @@ saved value and evaluation is unchanged (2026-11-27).
 
 ## 3. Generation (`/api/scripts/generate` → `script_generator.py`)
 
-- Node spawns `python Manager/script_generator.py` with `GOOGLE_API_KEY` and the JSON body on stdin.
-  **5-minute hard timeout** → process killed, HTTP 504 `{status:'error', message}`; stderr is logged and a
+- Node spawns `python Manager/script_generator.py` with the JSON body on stdin. **No API key is injected
+  into the child env** - the generator reads its own key per provider. (Changed 2026-12-09: injecting
+  `ANTHROPIC_API_KEY` made the Claude CLI provider bill API credits instead of using the subscription.)
+  **5-minute hard timeout** -> process killed, HTTP 504 `{status:'error', message}`; stderr is logged and a
   short tail is returned on failure. (Added 2026-09-27 - previously the request could hang forever.)
-- **IPv4 forced** at the top of `script_generator.py` (`urllib3...allowed_gai_family = AF_INET`). On this
-  network IPv6 is unreachable and Gemini resolves to 8 AAAA records first; without this every call stalled
-  minutes. (Added 2026-09-27.)
-- **Key**: env `GOOGLE_API_KEY` → `System/secrets.json` (`google_api_key`/`gemini_api_key`) → `System/db.json`.
-  `GOOGLE_API_KEY` is reserved for script creation; scripts must use `Geocoding_api_key` for geocoding.
-- **Models**: discovered via `v1beta/models` (5 s), filtered to gemini + generateContent, priority
-  2.0-flash > 1.5-pro > 1.5-flash > pro > flash; fallback `gemini-1.5-flash, gemini-pro`. Each model: 2
-  attempts, 90 s timeout; 400/403/404 → next model; 429/503 → retry.
+- **IPv4 forced** at the top of `script_generator.py` (`urllib3...allowed_gai_family = AF_INET`). Kept for the
+  `requests` calls in this process (Gemini); the Claude SDK uses httpx2 and is unaffected. (Added 2026-09-27.)
+
+### 3a. AI source switch (four providers, manual only)
+
+`PROVIDERS = ("gemini_1", "gemini_2", "claude_cli", "claude_api")`, default `gemini_1`.
+Selected from the **AI Source** dropdown next to Generate Script; stored as `ai_provider` in `System/db.json`
+(env `AI_PROVIDER` overrides, for one-off runs).
+
+| Provider | Transport | Credential | Model |
+|---|---|---|---|
+| `gemini_1` | `_call_gemini` (REST, `requests`) | `GOOGLE_API_KEY` -> secrets `Google_Script_creation_API_1` (legacy `google_api_key`/`gemini_api_key` still read) | `gemini-flash-lite-latest` |
+| `gemini_2` | `_call_gemini` | `GOOGLE_API_KEY_2` -> secrets `Google_Script_creation_API_2` | `gemini-flash-lite-latest` |
+| `claude_cli` | `_call_claude_cli` (`claude -p --output-format json`) | Claude Code subscription (OAuth) | `claude-opus-5-5` |
+| `claude_api` | `_call_claude` (official `anthropic` SDK, structured outputs) | `ANTHROPIC_API_KEY` -> secrets `anthropic_api_key`/`claude_api_key` | `claude-opus-5-5` |
+
+- **There is no automatic failover.** If Gemini-1 is out of quota the generation FAILS and you pick
+  Gemini-2 (or the CLI) in the dropdown. This is deliberate: what the UI says ran is always what ran.
+- All four route through the single seam `_call_ai(prompt)`, used by `generate_script` **and**
+  `update_script_with_ai`. Add a provider there, nowhere else.
+- `claude_cli` **strips `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` from the child environment on purpose** -
+  the CLI prefers an API key when present, which would bill credits instead of using the subscription.
+  Timeout 240 s, under the 300 s Node cap.
+- Readiness for the dropdown comes from `provider_status()`, exposed at `GET /api/config/ai-provider`;
+  the dropdown writes back through `POST /api/config/ai-provider` (whitelist `AI_PROVIDERS` in `backend/api.js`;
+  anything else -> 400, nothing written). A not-ready provider is still selectable but marked; the UI never
+  switches on its own.
+- **Keys**: no generation credential falls back to `Geocoding_api_key`, which is a **runtime** key consumed
+  INSIDE generated scripts for Google location/area lookups. `getGeocodingApiKey()` in `backend/api.js` is
+  separate and untouched. Guarded by `Internal Tests/python/test_generator_response_mapping.py`.
+- **Contract guard**: `_validate_generated_code` rejects any reply without
+  `def run(data, token, env_config)` - a truncated generation raises instead of reaching the UI.
+  (Added 2026-12-09 after a provider returned a 238-char fragment.)
+- **Other AI tools still use Gemini slot 1**: `script_analyzer.py`, `script_converter.py`, `script_reverser.py`
+  and the runner continue to receive `getGoogleApiKey()`; only generation is switchable.
+
 - **The UI always generates fresh** (`existing_code` is commented out) - `update_script_with_ai` is unreachable
   from the current UI.
 - **Header written**: `# AI Generated - <IST>`, `# CONFIG: enableGeofencing`, `# CONFIG: allowAdditionalAttributes`,
@@ -133,7 +163,7 @@ saved value and evaluation is unchanged (2026-11-27).
 | C1 | **Sync Steps from Code** only fills the Analysis panel, not the editable steps; it unticks Parallel/Batch, so the next Proceed to Test writes `isMultithreaded = False`, `batchSize = 1`. Paste Code → reverse-engineer is what repopulates steps. |
 | C2 | Generator prompt tells the AI to `import components.geofence_utils_v2` (script_generator.py ~225, ~619) but **that module does not exist** - other prompt lines say `components.geofence_utils`. Geofencing scripts can fail with ImportError. |
 | C3 | **Re-registering resets team to Unassigned** (and `additionalAttributes` to `[]`) → script disappears from the bulk page dropdown until re-assigned on the dashboard. |
-| C4 | Generation failures look like success: no key → heuristic stub; AI failure → `# error:` + stub - both return `status: success`. Always read the top of the generated code. |
+| C4 | **Generation now fails loudly.** No key, no API credits or any AI error raises `GenerationError`; `__main__` returns `{status: 'error', message}` and the UI shows "Generation Failed: <message>" without touching the code box or revealing Proceed. The generator never returns a heuristic/placeholder script. Guarded by `FailLoudTests` in `Internal Tests/python/test_generator_response_mapping.py`. (Changed 2026-12-08 - previously a stub was returned as `status: success` and looked like a real script.) Since 2026-12-09 this also covers a **truncated** reply: anything without `def run(data, token, env_config)` raises, naming the provider, so you can retry or switch AI source. There is no automatic failover to another provider. |
 | C5 | Timeouts don't line up: generator model list × 2 × 90 s can exceed the 5-min cap (→ 504); analyze 90 s vs reverser up to 9 min; `/reverse-engineer` has no timeout. |
 | C6 | Test-run's close handler can respond after the timeout already responded (no `headersSent` guard). |
 | C7 | Test-run passes rows as a CLI argument (`--data`); very large test files may hit the Windows command-line limit (`/execute` uses `--data-file`). |
@@ -145,6 +175,17 @@ saved value and evaluation is unchanged (2026-11-27).
 
 ## 8. Change log (tool changes affecting creation)
 - 2026-09-27 - `script_generator.py`: force IPv4 for outbound calls (fixes "Generating..." hang).
+- 2026-12-09 - `/api/scripts/generate`: **four-way AI source switch** (Gemini-1, Gemini-2, Claude CLI,
+  Claude API) behind the single `_call_ai` seam, with an AI Source dropdown next to Generate Script and
+  `GET`/`POST /api/config/ai-provider`. Manual switching only - no automatic failover. Secrets renamed:
+  `google_api_key` -> `Google_Script_creation_API_1`, new `Google_Script_creation_API_2` (old names still
+  read, so existing setups keep working). Node no longer injects a key into the generator process.
+  Added `_validate_generated_code` (rejects a reply with no `run()`). Prompt text and all post-processing
+  unchanged, so generated scripts keep the same shape.
+- 2026-12-08 - `/api/scripts/generate`: failures no longer return a heuristic stub as `status: success`;
+  `GenerationError` surfaces the real reason (no key / no credits / API error) to the UI.
+- 2026-12-08 - `/api/scripts/generate`: provider switched from Gemini to Claude (`claude-opus-5-5`),
+  structured outputs, bounded timeout. Prompt text and all post-processing unchanged.
 - 2026-09-27 - `/api/scripts/generate`: 5-minute timeout, stderr capture, spawn-error handling, single response.
 - 2026-09-27 - PROJECT_RULES: strict no-manual-script-edit rule (fix the tool, regenerate).
 - 2026-11-27 - `script_generator.py`: response-field precedence rules + pass criteria in prompt (RCA: PR Batch Enable wrote null Status / empty srPlotId from a stale flat Expected Response). Onboarding: Pass Criteria column suggestions + unmapped-column warning (warn-only). Existing scripts unaffected.

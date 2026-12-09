@@ -30,7 +30,8 @@ const REQUIRED = [
   'GET /api/data-generate/user-info', 'GET /api/data-generate/user-search',
   'GET /api/data-generate/farmer-search', 'GET /api/data-generate/project-search', 'GET /api/data-generate/variety-search',
   'GET /api/data-generate/asset-masters',
-  'POST /api/audit/record'
+  'POST /api/audit/record',
+  'GET /api/config/ai-provider', 'POST /api/config/ai-provider'
 ];
 const missing = REQUIRED.filter(r => !routes[r]);
 assert.deepStrictEqual(missing, [], 'missing routes: ' + missing.join(', '));
@@ -39,6 +40,12 @@ const call = (route, query, headers = {}) => new Promise(resolve => {
   const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve([this.code, b]); } };
   routes[route]({ query, headers }, res);
   setTimeout(() => resolve(['proxied']), 50);
+});
+
+const callBody = (route, body) => new Promise(resolve => {
+  const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve([this.code, b]); } };
+  routes[route]({ body, query: {}, headers: {} }, res);
+  setTimeout(() => resolve(['no-reply']), 50);
 });
 
 (async () => {
@@ -69,6 +76,14 @@ const call = (route, query, headers = {}) => new Promise(resolve => {
   assert.strictEqual(sent[5].method, 'POST');
   assert.deepStrictEqual(JSON.parse(sent[5].body), { search: 'rs pr' });
   assert.ok(sent.slice(0, 5).every(r => r.method === 'GET'), 'existing proxies stay GET');
+
+  // AI provider switch: only the four known providers are accepted, and a bad value never writes db.json
+  for (const bad of [undefined, '', 'gemini', 'claude', 'gpt-4', '../../etc']) {
+    const [code, body] = await callBody('POST /api/config/ai-provider', { provider: bad });
+    assert.strictEqual(code, 400, 'provider ' + JSON.stringify(bad) + ' must be rejected');
+    assert.ok(/Unknown provider/.test(body.error), body.error);
+  }
+  assert.strictEqual(upstream.length, 6, 'provider switch makes no upstream call');
   console.log(`backend route contract tests: all passed (${REQUIRED.length} core routes registered)`);
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

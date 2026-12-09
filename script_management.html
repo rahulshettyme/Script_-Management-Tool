@@ -451,11 +451,20 @@
                         View Code
                     </button>
 
-                    <!-- Right: Generate Script -->
-                    <button class="btn-primary" onclick="generateScriptFromSteps()"
+                    <!-- Right: AI provider + Generate Script -->
+                    <div style="display: inline-flex !important; align-items: center; gap: 12px; margin: 0 !important;">
+                        <label for="aiProviderSelect"
+                            style="font-size: 0.8rem; color: #94a3b8; letter-spacing: 0.02em; white-space: nowrap;">AI
+                            Source</label>
+                        <select id="aiProviderSelect" onchange="saveAiProvider()" title="Which AI generates the script"
+                            style="background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 9px 12px; font-size: 0.85rem; min-width: 210px; cursor: pointer;">
+                            <option value="">Loading...</option>
+                        </select>
+                        <button class="btn-primary" onclick="generateScriptFromSteps()"
                         style="width: auto !important; display: inline-flex !important; align-items: center; gap: 8px; background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); padding: 12px 24px; font-size: 1rem; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.4); border:none; margin: 0 !important;">
-                        <span>✨</span> Generate Script
-                    </button>
+                            <span>✨</span> Generate Script
+                        </button>
+                    </div>
 
                     <!-- Hidden Code Storage -->
                     <textarea id="pythonCode" style="display: none;"></textarea>

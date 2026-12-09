@@ -4,3 +4,4 @@ openpyxl
 tqdm
 geopandas
 shapely
+anthropic

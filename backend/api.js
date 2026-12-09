@@ -64,10 +64,35 @@ const getGoogleApiKey = () => {
     const db = readDb();
     const secrets = readSecrets();
     return process.env.GOOGLE_API_KEY ||
+        secrets.Google_Script_creation_API_1 ||
         secrets.google_api_key ||
         secrets.gemini_api_key ||
+        db.Google_Script_creation_API_1 ||
         db.google_api_key ||
         db.gemini_api_key || "";
+};
+
+// Second Gemini slot, selectable in the UI as Gemini-2.
+const getGoogleApiKey2 = () => {
+    const db = readDb();
+    const secrets = readSecrets();
+    return process.env.GOOGLE_API_KEY_2 ||
+        secrets.Google_Script_creation_API_2 ||
+        db.Google_Script_creation_API_2 || "";
+};
+
+// Resolves the key used to GENERATE scripts (Anthropic / Claude).
+// Deliberately does NOT fall back to google_api_key or Geocoding_api_key:
+// Geocoding_api_key is a runtime key consumed inside generated scripts for
+// Google location/area lookups and is unrelated to script generation.
+const getAnthropicApiKey = () => {
+    const db = readDb();
+    const secrets = readSecrets();
+    return process.env.ANTHROPIC_API_KEY ||
+        secrets.anthropic_api_key ||
+        secrets.claude_api_key ||
+        db.anthropic_api_key ||
+        db.claude_api_key || "";
 };
 
 const getGeocodingApiKey = () => {
@@ -909,6 +934,61 @@ module.exports = function (app) {
         }
     });
 
+    // --- AI provider selection (script generation only) ---
+    // Manual switch, no silent auto-failover: if Gemini-1 is out of quota you
+    // pick Gemini-2 or the CLI in the UI, so what ran is what the UI shows.
+    const AI_PROVIDERS = ['gemini_1', 'gemini_2', 'claude_cli', 'claude_api'];
+
+    app.get('/api/config/ai-provider', (req, res) => {
+        const generatorPath = path.join(__dirname, '..', 'Manager', 'script_generator.py');
+        const py = spawn('python', [generatorPath], {
+            env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+        });
+        let out = '', errOut = '';
+        let replied = false;
+        const timer = setTimeout(() => {
+            if (replied) return;
+            replied = true;
+            py.kill();
+            res.status(504).json({ error: 'Provider status timed out' });
+        }, 30000);
+        py.stdout.on('data', d => out += d.toString());
+        py.stderr.on('data', d => errOut += d.toString());
+        py.on('error', e => {
+            if (replied) return;
+            replied = true;
+            clearTimeout(timer);
+            res.status(500).json({ error: 'Failed to start generator: ' + e.message });
+        });
+        py.stdin.write(JSON.stringify({ action: 'provider_status' }));
+        py.stdin.end();
+        py.on('close', () => {
+            if (replied) return;
+            replied = true;
+            clearTimeout(timer);
+            try {
+                res.json(JSON.parse(out.trim()));
+            } catch (e) {
+                res.status(500).json({ error: 'Could not read provider status', details: errOut.slice(-300) });
+            }
+        });
+    });
+
+    app.post('/api/config/ai-provider', (req, res) => {
+        const { provider } = req.body;
+        if (!AI_PROVIDERS.includes(provider)) {
+            return res.status(400).json({ error: 'Unknown provider. Expected one of: ' + AI_PROVIDERS.join(', ') });
+        }
+        try {
+            const db = readDb();
+            db.ai_provider = provider;
+            writeDb(db);
+            res.json({ success: true, provider });
+        } catch (e) {
+            res.status(500).json({ error: e.message });
+        }
+    });
+
     // Diagnostic endpoint to check which keys are detected (securely)
     app.get('/api/config/check-keys', (req, res) => {
         const secrets = readSecrets();
@@ -928,11 +1008,20 @@ module.exports = function (app) {
                 },
                 db_file: {
                     google_api_key: !!db.google_api_key
+                },
+                anthropic: {
+                    env: !!process.env.ANTHROPIC_API_KEY,
+                    secrets_file: !!(secrets.anthropic_api_key || secrets.claude_api_key)
+                },
+                script_creation: {
+                    Google_Script_creation_API_1: !!getGoogleApiKey(),
+                    Google_Script_creation_API_2: !!getGoogleApiKey2()
                 }
             },
             resolved: {
                 geocoding_ready: !!getGeocodingApiKey(),
-                google_ready: !!getGoogleApiKey()
+                google_ready: !!getGoogleApiKey(),
+                anthropic_ready: !!getAnthropicApiKey()
             }
         });
     });
@@ -1296,7 +1385,7 @@ module.exports = function (app) {
 
         const generatorPath = path.join(__dirname, '..', 'Manager', 'script_generator.py');
         const pythonProcess = spawn('python', [generatorPath], {
-            env: { ...process.env, PYTHONIOENCODING: 'utf-8', 'GOOGLE_API_KEY': getGoogleApiKey() }
+            env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
         });
 
         let stdoutData = '';

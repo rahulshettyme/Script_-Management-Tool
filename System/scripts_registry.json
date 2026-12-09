@@ -1344,8 +1344,8 @@
     ],
     "outputColumns": [
       "Status",
-      "Error",
-      "Message"
+      "Error Message",
+      "srPlotId"
     ],
     "requiresLogin": true,
     "isMultithreaded": false,
@@ -1369,42 +1369,32 @@
         },
         {
           "colName": "Status",
-          "value": "response.<CA ID>.status",
+          "value": "response.<CA ID>.plotRisk.status",
           "logic": ""
-        },
-        {
-          "colName": "Error",
-          "value": "response.<CA ID>.error",
-          "logic": "Ignore if Status is 'SUCCESS'"
-        },
-        {
-          "colName": "Message",
-          "value": "response.<CA ID>.message",
-          "logic": "Ignore if Status is 'SUCCESS'"
         }
       ],
       "aiInstructions": "",
       "excelMapping": [
         {
           "colName": "Status",
-          "value": "response.<CA ID>.status",
+          "value": "response.<CA ID>.plotRisk.status",
           "logic": ""
         },
         {
-          "colName": "Error",
-          "value": "response.<CA ID>.error",
+          "colName": "Error Message",
+          "value": "response.<CA ID>.plotRisk.message or response.<CA ID>.plotRisk.errorMessage",
           "logic": "Ignore if Status is 'SUCCESS'"
         },
         {
-          "colName": "Message",
-          "value": "response.<CA ID>.message",
-          "logic": "Ignore if Status is 'SUCCESS'"
+          "colName": "srPlotId",
+          "value": "response.<CA ID>._id or response.<CA ID>.srPlotId",
+          "logic": ""
         }
       ],
       "isDynamicUI": true,
       "passCriteria": null
     },
-    "generation_prompt": "Script Name: Get PR Status\nExcel Columns: CA Name, CA ID\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA ID': Set to 'input CA ID coulmn' (Logic: )\n- UI Column 'CA Name': Set to 'input CA Name coulmn' (Logic: )\n- UI Column 'Status': Set to 'response.<CA ID>.status' (Logic: )\n- UI Column 'Error': Set to 'response.<CA ID>.error' (Logic: Ignore if Status is 'SUCCESS')\n- UI Column 'Message': Set to 'response.<CA ID>.message' (Logic: Ignore if Status is 'SUCCESS')\n- Excel Output Definition:\n   - Column 'Status': Set to 'response.<CA ID>.status' (Logic: )\n   - Column 'Error': Set to 'response.<CA ID>.error' (Logic: Ignore if Status is 'SUCCESS')\n   - Column 'Message': Set to 'response.<CA ID>.message' (Logic: Ignore if Status is 'SUCCESS')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: Status API\n  - Call GET /services/farm/api/croppable-areas/async/plot-risk/status?croppableAreaIds=<CA IDs>\n  - Payload Type: QUERY\n  - Payload Example: {\"croppableAreaIds\":\"<CA IDs>\"}\n  - Expected Response: {  \"219206\" : [ {    \"status\" : \"SR_NOT_ENABLED\",    \"error\" : \"sridnull\",    \"message\" : \"Satellite data is not enabled for this CA.\",    \"srPlotId\" : null  } ],  \"218501\" : [ {    \"status\" : \"SR_NOT_ENABLED\",    \"error\" : \"sridnull\",    \"message\" : \"Satellite data is not enabled for this CA.\",    \"srPlotId\" : null  } ],  \"212715\" : [ {    \"status\" : \"SR_NOT_ENABLED\",    \"error\" : \"sridnull\",    \"message\" : \"Satellite data is not enabled for this CA.\",    \"srPlotId\" : null  } ],  \"69722\" : [ {    \"status\" : \"SR_NOT_ENABLED\",    \"error\" : \"sridnull\",    \"message\" : \"Satellite data is not enabled for this CA.\",    \"srPlotId\" : null  } ],  \"216121\" : [ {    \"status\" : \"SR_NOT_ENABLED\",    \"error\" : \"sridnull\",    \"message\" : \"Satellite data is not enabled for this CA.\",    \"srPlotId\" : null  } ],  \"69715\" : [ {    \"status\" : \"SR_NOT_ENABLED\",    \"error\" : \"sridnull\",    \"message\" : \"Satellite data is not enabled for this CA.\",    \"srPlotId\" : null  } ],  \"221236\" : [ {    \"status\" : \"SR_NOT_ENABLED\",    \"error\" : \"sridnull\",    \"message\" : \"Satellite data is not enabled for this CA.\",    \"srPlotId\" : null  } ],  \"219220\" : [ {    \"status\" : \"SUCCESS\",    \"error\" : null,    \"message\" : \"Data generated successfully\",    \"provider\" : \"sentinel2\",    \"feature\" : \"default\",    \"srPlotId\" : \"4219219220\",    \"plotriskEnabled\" : true,    \"year\" : \"current\"  } ],  \"69717\" : [ {    \"status\" : \"SUCCESS\",    \"error\" : null,    \"message\" : \"Data generated successfully\",    \"provider\" : \"sentinel2\",    \"feature\" : \"default\",    \"srPlotId\" : \"421969717\",    \"plotriskEnabled\" : true,    \"year\" : \"current\"  } ]}\n  - Instructions: 1. Create the API parameters using the CA ID 2. process API, get the response and split individual CA ID 3. extract the 'response.<CA ID>.status' first and if this is 'SUCCESS', then ignore fetching other outputs as the attributes will not be present 4. This is Get API and hence no script specific pass or fail status. Only show the mentioned outputs directly\n\n"
+    "generation_prompt": "Script Name: Get PR Status\nExcel Columns: CA Name, CA ID\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'CA ID': Set to 'input CA ID coulmn' (Logic: )\n- UI Column 'CA Name': Set to 'input CA Name coulmn' (Logic: )\n- UI Column 'Status': Set to 'response.<CA ID>.plotRisk.status' (Logic: )\n- Excel Output Definition:\n   - Column 'Status': Set to 'response.<CA ID>.plotRisk.status' (Logic: )\n   - Column 'Error Message': Set to 'response.<CA ID>.plotRisk.message or response.<CA ID>.plotRisk.errorMessage' (Logic: Ignore if Status is 'SUCCESS')\n   - Column 'srPlotId': Set to 'response.<CA ID>._id or response.<CA ID>.srPlotId' (Logic: )\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: Status API\n  - Call GET /services/farm/api/croppable-areas/async/plot-risk/status\n  - Payload Type: QUERY\n  - Payload Example: croppableAreaIds=5954054,5956751,5954058,5955702,5955703\n  - Expected Response: {  \"4241302\": [    {      \"_id\": \"6491134241302\",      \"orgId\": \"sf_plus_asp\",      \"plotRisk\": {        \"status\": \"IN_PROGRESS\",        \"message\": \"Boundary Creation Successful\"      }    }  ],  \"4236302\": [    {      \"plotRisk\": {        \"status\": \"FAILED\",        \"errorCode\": \"caauditnull\",        \"errorMessage\": \"CroppableArea not Audited\",        \"updatedDateTime\": \"2026-11-27 08:16:49.342000\"      },      \"srPlotId\": \"6491134236302\",      \"updatedDateTime\": \"2026-11-27 08:16:49.342000\"    },    {      \"srPlotId\": null,      \"plotRisk\": {        \"status\": \"SR_NOT_ENABLED\",        \"error\": \"sridnull\",        \"message\": \"Satellite data is not enabled for this CA.\"      }    }  ],  \"3734952\": [    {      \"_id\": \"6491133734952\",      \"orgId\": \"sf_plus_asp\",      \"plotRisk\": {        \"status\": \"FAILED\",        \"message\": \"Missing planet crop health model data, cropId: 19,countryCode: IN\",        \"error\": \"VALIDATION_FAILED\"      }    },    {      \"srPlotId\": null,      \"plotRisk\": {        \"status\": \"SR_NOT_ENABLED\",        \"error\": \"sridnull\",        \"message\": \"Satellite data is not enabled for this CA.\"      }    }  ]}\n  - Instructions: 1. Hit the PR_Status with croppableAreaIds in excel column 'CA ID' 2. From response, read response for each individual CA ID passed in the API  3. Write response's 'plotRisk.status' attribute value in excel 'Status' column. 4. Write response's 'plotRisk.message' or 'plotRisk.errorMessage' attribute value in 'Error Message' column if it is present, ignore if not present 5. if attribute '_id' or 'srPlotId' is present, write its value in excel 'srPlotId' column\n\n"
   },
   {
     "name": "Close and Delete CA",

@@ -33,6 +33,7 @@ let customBaseUrl = localStorage.getItem('customBaseUrl') || "";
 document.addEventListener('DOMContentLoaded', async () => {
     await fetchEnvConfig();
     fetchMapsKeyAndInit(); // Fire and forget (async load)
+    loadAiProvider(); // Fire and forget (AI source dropdown)
 
     // Setup Custom URL Input
     const urlInput = document.getElementById('tempBaseUrl');
@@ -1458,6 +1459,59 @@ function updateStepUI(select) {
 function removeStep(id) {
     const el = document.getElementById(`step-${id}`);
     if (el) el.remove();
+}
+
+// ============================================================
+// AI PROVIDER SWITCH (Gemini-1 / Gemini-2 / Claude CLI / Claude API)
+// Manual switch only - the tool never auto-fails over between providers.
+// ============================================================
+async function loadAiProvider() {
+    const sel = document.getElementById('aiProviderSelect');
+    if (!sel) return;
+    try {
+        const res = await fetch('/api/config/ai-provider', { cache: 'no-store' });
+        const data = await res.json();
+        const entries = Object.entries((data && data.providers) || {});
+        if (!entries.length) throw new Error((data && data.error) || 'No providers returned');
+        sel.innerHTML = '';
+        entries.forEach(([id, p]) => {
+            const opt = document.createElement('option');
+            opt.value = id;
+            opt.textContent = (p.ready ? '\u2713 ' : '\u26a0 ') + (p.label || id);
+            opt.title = (p.model || '') + (p.ready ? '' : ' - not configured');
+            sel.appendChild(opt);
+        });
+        sel.value = data.active;
+        window.currentAiProvider = data.active;
+        const act = (data.providers || {})[data.active];
+        sel.style.borderColor = (act && act.ready) ? '#334155' : '#f59e0b';
+    } catch (e) {
+        sel.innerHTML = '<option value="">Unavailable</option>';
+        sel.style.borderColor = '#ef4444';
+        console.error('Could not load AI providers:', e);
+    }
+}
+
+async function saveAiProvider() {
+    const sel = document.getElementById('aiProviderSelect');
+    if (!sel || !sel.value) return;
+    const previous = window.currentAiProvider;
+    try {
+        const res = await fetch('/api/config/ai-provider', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider: sel.value })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error((data && (data.error || data.message)) || 'Could not switch provider');
+        }
+        window.currentAiProvider = sel.value;
+        await loadAiProvider();
+    } catch (e) {
+        alert('Could not switch AI source: ' + e.message);
+        if (previous) sel.value = previous;
+    }
 }
 
 async function generateScriptFromSteps() {

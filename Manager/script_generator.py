@@ -4,6 +4,8 @@ import json
 import os
 import requests
 import re
+import shutil
+import subprocess
 
 # Force IPv4 for outbound calls: on networks where IPv6 is unreachable, urllib3 tries every
 # AAAA record (8 for Gemini) with the full timeout before IPv4, stalling each call for minutes.
@@ -19,25 +21,6 @@ def sanitize_code(code: str) -> str:
     jwt_pattern = r'eyJ[a-zA-Z0-9\-_]+\.[a-zA-Z0-9\-_]+\.[a-zA-Z0-9\-_]+'
     sanitized = re.sub(jwt_pattern, '"<REDACTED_ACCESS_TOKEN>"', code)
     return sanitized
-
-def get_gemini_api_key():
-    """Fetches Gemini API Key from Env Var, System/secrets.json or System/db.json"""
-    # Priority 1: Environment Variable
-    key = os.environ.get("GOOGLE_API_KEY", "").strip()
-    if key: return key
-    
-    # Priority 2: System/secrets.json or System/db.json
-    try:
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) 
-        for filename in ["secrets.json", "db.json"]:
-            path = os.path.join(base_dir, "System", filename)
-            if os.path.exists(path):
-                with open(path, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-                    k = data.get("google_api_key", "").strip() or data.get("gemini_api_key", "").strip()
-                    if k: return k
-    except: pass
-    return ""
 
 def generate_heuristic_script(description):
     """Fallback: Generates a Python script by parsing the structured description directly."""
@@ -124,67 +107,381 @@ def clean_ai_headers(script_content):
         cleaned_lines.append(line)
     return "\n".join(cleaned_lines)
 
-def _get_applicable_models(api_key):
+class GenerationError(Exception):
+    """Raised when a script could not be generated.
+
+    The generator must NEVER fall back to a placeholder/heuristic script:
+    a stub reaches the UI as status "success", looks like a real result and
+    can be sent to Proceed-to-Test. Failing loudly is the required behaviour.
+    __main__ turns this into {"status": "error", "message": ...} and the UI
+    shows "Generation Failed: <message>" without touching the code box.
     """
-    Fetches available models from Google API and returns a prioritized list of Gemini models.
-    """
-    models = []
+
+
+# --------------------------------------------------------------------------
+# AI PROVIDERS
+#
+# Four selectable providers. The active one is chosen in the UI and stored as
+# 'ai_provider' in System/db.json; it is NOT a secret. Selection is manual on
+# purpose - there is no silent auto-failover, so a switch is always a
+# deliberate act you can see in the UI.
+#
+#   gemini_1    Gemini, 'Google_Script_creation_API_1'   (default)
+#   gemini_2    Gemini, 'Google_Script_creation_API_2'   (manual fallback)
+#   claude_cli  Claude Code CLI subprocess, subscription (3rd source)
+#   claude_api  Anthropic API, 'anthropic_api_key'       (least used)
+#
+# The Google keys are named *_Script_creation_API_* to keep them visibly
+# distinct from 'Geocoding_api_key', which is a RUNTIME key consumed inside
+# generated scripts for Google location/area lookups and is never read here.
+#
+# Every provider returns the SAME (success, code_text, error) tuple, so the
+# prompt builder, post-processing, header injection and GenerationError
+# handling downstream are identical whichever one is active.
+# --------------------------------------------------------------------------
+
+PROVIDERS = ("gemini_1", "gemini_2", "claude_cli", "claude_api")
+DEFAULT_PROVIDER = "gemini_1"
+
+# Pinned on purpose. The original Gemini path discovered ~38 models and walked
+# them 2 attempts x 90s with no overall deadline, which blew the backend's 300s
+# cap whenever models stalled. One pinned model removes that entire class of
+# failure. flash-lite answers a full 22k-char generation prompt in ~4s.
+GEMINI_MODEL = "gemini-flash-lite-latest"
+GEMINI_TIMEOUT = 90
+
+CLAUDE_MODEL = "claude-opus-5-5"
+CLAUDE_CLI_MODEL = "claude-opus-5-5"
+CLAUDE_CLI_TIMEOUT = 240  # under the backend's 300s cap
+
+# The API provider asks for exactly one field back, so the script never has to
+# be recovered by string-splitting markdown fences.
+_CODE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "code": {
+            "type": "string",
+            "description": "The complete Python script, source only. No markdown fences, no commentary.",
+        }
+    },
+    "required": ["code"],
+    "additionalProperties": False,
+}
+
+
+def _read_system_json(filename):
+    """Reads System/<filename>, returning {} when absent or unreadable."""
     try:
-        resp = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}", timeout=5)
-        if resp.status_code == 200:
-            data = resp.json()
-            for m in data.get('models', []):
-                name = m['name'].replace('models/', '')
-                if 'gemini' in name.lower() and 'generateContent' in m.get('supportedGenerationMethods', []):
-                    models.append(name)
-    except: pass
-    
-    # Priority sorting
-    def priority(name):
-        n = name.lower()
-        if '2.0-flash' in n: return 0
-        if '1.5-pro' in n: return 1
-        if '1.5-flash' in n: return 2
-        if 'pro' in n: return 3
-        if 'flash' in n: return 4
-        return 10
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(base_dir, "System", filename)
+        if os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return {}
 
-    models.sort(key=priority)
-    
-    # Default fallbacks if discovery failed
-    if not models:
-        models = ["gemini-1.5-flash", "gemini-pro"]
-        
-    return list(dict.fromkeys(models))
 
-def _call_gemini_with_candidates(api_key, models_to_try, payload):
-    import time
-    last_err = "No models tried"
-    for model in models_to_try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        for attempt in range(2):
-            try:
-                resp = requests.post(url, json=payload, timeout=90)
-                if resp.status_code == 200:
-                    text = resp.json()['candidates'][0]['content']['parts'][0]['text']
-                    if "```python" in text: text = text.split("```python")[1].split("```")[0].strip()
-                    elif "```" in text: text = text.split("```")[1].split("```")[0].strip()
-                    return True, text.strip(), None
-                
-                err_msg = resp.text[:150]
-                last_err = f"{model}: {resp.status_code} {err_msg}"
-                
-                if resp.status_code in [404, 403, 400]:
-                    break # Try next model
-                    
-                if resp.status_code in [429, 503]:
-                    time.sleep(2)
-                else:
-                    break
-            except Exception as e:
-                last_err = str(e)
-                time.sleep(1)
-    return False, None, last_err
+def get_active_provider():
+    """Which provider the UI has selected. Env var wins, for one-off overrides."""
+    p = os.environ.get("AI_PROVIDER", "").strip()
+    if p in PROVIDERS:
+        return p
+    for filename in ("db.json", "secrets.json"):
+        p = str(_read_system_json(filename).get("ai_provider", "")).strip()
+        if p in PROVIDERS:
+            return p
+    return DEFAULT_PROVIDER
+
+
+def _get_key(env_name, *json_names):
+    """Env var first, then System/secrets.json, then System/db.json."""
+    key = os.environ.get(env_name, "").strip()
+    if key:
+        return key
+    for filename in ("secrets.json", "db.json"):
+        data = _read_system_json(filename)
+        for name in json_names:
+            k = str(data.get(name, "") or "").strip()
+            if k:
+                return k
+    return ""
+
+
+def get_anthropic_api_key():
+    """Key used to GENERATE scripts via the Anthropic API.
+
+    Unrelated to Geocoding_api_key, which is a runtime key consumed INSIDE
+    generated scripts for Google location/area lookups and is never read here.
+    """
+    return _get_key("ANTHROPIC_API_KEY", "anthropic_api_key", "claude_api_key")
+
+
+def get_gemini_api_key(slot=1):
+    """Gemini key for slot 1 or slot 2.
+
+    Slot 1: Google_Script_creation_API_1 (legacy name google_api_key still read,
+    so an older secrets.json keeps working). Slot 2: Google_Script_creation_API_2.
+
+    Never reads Geocoding_api_key: that is a runtime key for generated scripts,
+    not a script-generation credential.
+    """
+    if int(slot) == 2:
+        return _get_key("GOOGLE_API_KEY_2",
+                        "Google_Script_creation_API_2", "google_api_key_2", "gemini_api_key_2")
+    return _get_key("GOOGLE_API_KEY",
+                    "Google_Script_creation_API_1", "google_api_key", "gemini_api_key")
+
+
+def _strip_code_fences(text):
+    """Pulls the script out of a markdown-fenced reply, if one is used."""
+    text = (text or "").strip()
+    if "```python" in text:
+        text = text.split("```python")[1].split("```")[0]
+    elif text.startswith("```"):
+        parts = text.split("```")
+        if len(parts) > 1:
+            text = parts[1]
+            if text.lstrip().lower().startswith("python"):
+                text = text.lstrip()[6:]
+    return text.strip()
+
+
+def _call_gemini(api_key, prompt, model=None):
+    """Single pinned-model Gemini call. No model discovery, no fallback walk."""
+    model = model or GEMINI_MODEL
+    url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s" % (model, api_key)
+    try:
+        resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]},
+                             timeout=GEMINI_TIMEOUT)
+    except requests.exceptions.Timeout:
+        return False, None, "Gemini request timed out after %ss (model %s). Please retry." % (GEMINI_TIMEOUT, model)
+    except Exception as e:
+        return False, None, "Could not reach the Gemini API: %s" % e
+
+    if resp.status_code != 200:
+        detail = ""
+        try:
+            err = resp.json().get("error", {})
+            detail = err.get("message", "") or ""
+            if "limit: 0" in detail:
+                detail = ("this model is not available on the key's billing tier "
+                          "(free-tier limit is 0). " + detail)
+        except Exception:
+            detail = resp.text[:200]
+        return False, None, "Gemini API error %s (model %s): %s" % (resp.status_code, model, detail[:400])
+
+    try:
+        data = resp.json()
+        cand = (data.get("candidates") or [])
+        if not cand:
+            blocked = (data.get("promptFeedback") or {}).get("blockReason")
+            return False, None, ("Gemini returned no candidates%s."
+                                 % (" (blocked: %s)" % blocked if blocked else ""))
+        reason = cand[0].get("finishReason")
+        if reason and reason not in ("STOP", "MAX_TOKENS"):
+            return False, None, "Gemini stopped early (finishReason=%s)." % reason
+        text = cand[0]["content"]["parts"][0]["text"]
+    except Exception as e:
+        return False, None, "Could not read the Gemini response: %s" % e
+
+    code = _strip_code_fences(text)
+    if not code:
+        return False, None, "Gemini returned an empty script."
+    return True, code, None
+
+
+def _find_claude_cli():
+    """Locates the Claude Code CLI: explicit setting, PATH, then the VS Code extension."""
+    configured = (os.environ.get("CLAUDE_CLI_PATH", "").strip()
+                  or str(_read_system_json("secrets.json").get("claude_cli_path", "") or "").strip()
+                  or str(_read_system_json("db.json").get("claude_cli_path", "") or "").strip())
+    if configured and os.path.exists(configured):
+        return configured
+
+    found = shutil.which("claude")
+    if found:
+        return found
+
+    # The VS Code extension bundles its own binary; pick the newest version.
+    try:
+        ext_root = os.path.join(os.path.expanduser("~"), ".vscode", "extensions")
+        cands = []
+        if os.path.isdir(ext_root):
+            for name in os.listdir(ext_root):
+                if name.startswith("anthropic.claude-code-"):
+                    exe = os.path.join(ext_root, name, "resources", "native-binary", "claude.exe")
+                    if not os.path.exists(exe):
+                        exe = os.path.join(ext_root, name, "resources", "native-binary", "claude")
+                    if os.path.exists(exe):
+                        cands.append((name, exe))
+        if cands:
+            cands.sort()
+            return cands[-1][1]
+    except Exception:
+        pass
+    return ""
+
+
+def _call_claude_cli(prompt):
+    """Runs the Claude Code CLI headless (`claude -p`) on the subscription login.
+
+    ANTHROPIC_API_KEY is stripped from the child environment on purpose: the CLI
+    prefers it when present, which would bill API credits instead of using the
+    subscription - the opposite of why this provider exists.
+    """
+    exe = _find_claude_cli()
+    if not exe:
+        return False, None, ("Claude Code CLI not found. Install it, or set 'claude_cli_path' "
+                             "in System/secrets.json to the full path of claude.exe.")
+
+    env = dict(os.environ)
+    env.pop("ANTHROPIC_API_KEY", None)
+    env.pop("ANTHROPIC_AUTH_TOKEN", None)
+    env["PYTHONIOENCODING"] = "utf-8"
+
+    cmd = [exe, "-p", prompt, "--output-format", "json",
+           "--model", CLAUDE_CLI_MODEL, "--max-turns", "1"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=CLAUDE_CLI_TIMEOUT, env=env)
+    except subprocess.TimeoutExpired:
+        return False, None, "Claude CLI timed out after %ss. Please retry." % CLAUDE_CLI_TIMEOUT
+    except Exception as e:
+        return False, None, "Could not run the Claude CLI: %s" % e
+
+    if proc.returncode != 0:
+        return False, None, "Claude CLI exited %s: %s" % (proc.returncode, (proc.stderr or "")[-300:])
+
+    try:
+        data = json.loads((proc.stdout or "").strip())
+    except Exception:
+        return False, None, "Claude CLI returned unreadable output: %s" % (proc.stdout or "")[:200]
+
+    if data.get("is_error"):
+        return False, None, "Claude CLI error: %s" % str(data.get("result") or data.get("subtype"))[:300]
+
+    code = _strip_code_fences(data.get("result") or "")
+    if not code:
+        return False, None, "Claude CLI returned an empty script."
+    return True, code, None
+
+
+def _call_claude(api_key, prompt):
+    """Anthropic API call. Structured output, so no fence-splitting is needed."""
+    try:
+        import anthropic
+    except ImportError:
+        return False, None, ("The 'anthropic' package is not installed. "
+                             "Run: pip install -r requirements.txt")
+
+    try:
+        # 2 attempts x 120s = 240s worst case, under the 300s cap the backend enforces.
+        client = anthropic.Anthropic(api_key=api_key, timeout=120.0, max_retries=1)
+        resp = client.messages.create(
+            model=CLAUDE_MODEL,
+            max_tokens=16000,
+            output_config={"format": {"type": "json_schema", "schema": _CODE_SCHEMA}},
+            messages=[{"role": "user", "content": prompt}],
+        )
+
+        if resp.stop_reason == "refusal":
+            detail = getattr(resp.stop_details, "explanation", None) or "no explanation given"
+            return False, None, "Claude declined to generate this script (%s)." % detail
+        if resp.stop_reason == "max_tokens":
+            return False, None, ("Script was longer than the output limit (max_tokens). "
+                                 "Split the steps into a smaller script and retry.")
+
+        text = next((b.text for b in resp.content if b.type == "text"), None)
+        if not text:
+            return False, None, "Claude returned no text content."
+
+        code = (json.loads(text).get("code") or "").strip()
+        if not code:
+            return False, None, "Claude returned an empty script."
+        return True, _strip_code_fences(code), None
+
+    except anthropic.AuthenticationError:
+        return False, None, "Anthropic API key is invalid or missing (set ANTHROPIC_API_KEY or System/secrets.json -> anthropic_api_key)."
+    except anthropic.PermissionDeniedError:
+        return False, None, "Anthropic API key lacks permission for this model."
+    except anthropic.NotFoundError:
+        return False, None, "Unknown model '%s'." % CLAUDE_MODEL
+    except anthropic.RateLimitError:
+        return False, None, "Anthropic rate limit hit after retries. Please retry in a moment."
+    except anthropic.APIStatusError as e:
+        return False, None, "Anthropic API error %s: %s" % (e.status_code, e.message)
+    except anthropic.APITimeoutError:
+        return False, None, "Claude request timed out. Please retry."
+    except anthropic.APIConnectionError:
+        return False, None, "Could not reach the Anthropic API. Check network connectivity."
+    except json.JSONDecodeError:
+        return False, None, "Claude returned malformed JSON."
+    except Exception as e:
+        return False, None, "Script generation failed: %s" % e
+
+
+def _validate_generated_code(code, provider):
+    """Rejects a reply that is not a runnable script for this tool.
+
+    Models occasionally return a truncated or partial answer that still looks
+    like code. Without this guard it reaches the UI as a success and can be
+    sent to Proceed-to-Test. The run() signature is the runner's hard
+    requirement (runner_bridge raises without it), so it is the right check.
+    """
+    if 'def run(data, token, env_config)' not in (code or ''):
+        raise GenerationError(
+            "%s returned an incomplete script (%d chars, no 'def run(data, token, env_config)'). "
+            "This is usually a truncated reply - please retry, or switch provider in the UI."
+            % (provider, len(code or '')))
+
+
+def _call_ai(prompt, provider=None):
+    """Routes the prompt to the provider selected in the UI.
+
+    Returns (success, code_text, error). No automatic failover between
+    providers: if Gemini-1 is out of quota you switch to Gemini-2 (or the CLI)
+    in the UI, so what ran is always what the UI says ran.
+    """
+    provider = provider or get_active_provider()
+
+    if provider in ("gemini_1", "gemini_2"):
+        slot = 2 if provider == "gemini_2" else 1
+        key = get_gemini_api_key(slot)
+        if not key:
+            field = "Google_Script_creation_API_2" if slot == 2 else "Google_Script_creation_API_1"
+            raise GenerationError(
+                "No Gemini key configured for %s. Add '%s' to System/secrets.json, "
+                "or switch provider in the UI." % (provider, field))
+        return _call_gemini(key, prompt)
+
+    if provider == "claude_cli":
+        return _call_claude_cli(prompt)
+
+    if provider == "claude_api":
+        key = get_anthropic_api_key()
+        if not key:
+            raise GenerationError(
+                "No Anthropic API key configured. Set ANTHROPIC_API_KEY or add "
+                "'anthropic_api_key' to System/secrets.json, or switch provider in the UI.")
+        return _call_claude(key, prompt)
+
+    raise GenerationError("Unknown AI provider '%s'. Expected one of: %s"
+                          % (provider, ", ".join(PROVIDERS)))
+
+
+def provider_status():
+    """Per-provider readiness, for the UI dropdown and /api/config/check-keys."""
+    return {
+        "active": get_active_provider(),
+        "providers": {
+            "gemini_1":   {"ready": bool(get_gemini_api_key(1)), "label": "Gemini-1 (Google_Script_creation_API_1)",      "model": GEMINI_MODEL},
+            "gemini_2":   {"ready": bool(get_gemini_api_key(2)), "label": "Gemini-2 (Google_Script_creation_API_2)",    "model": GEMINI_MODEL},
+            "claude_cli": {"ready": bool(_find_claude_cli()),    "label": "Claude CLI (subscription)",      "model": CLAUDE_CLI_MODEL},
+            "claude_api": {"ready": bool(get_anthropic_api_key()), "label": "Claude API (credits)",         "model": CLAUDE_MODEL},
+        },
+    }
+
 
 def _response_mapping_rules(output_config=None):
     """Prompt rules for resolving API response field paths and pass criteria.
@@ -222,8 +519,6 @@ def _response_mapping_rules(output_config=None):
     return rules
 
 def generate_script(description, is_multithreaded=True, input_columns=None, allow_additional_attributes=False, enable_geofencing=False, output_config=None, output_columns=None):
-    api_key = get_gemini_api_key()
-    if not api_key: return generate_heuristic_script(description)
 
     import_ins = ["requests", "json"]
     if is_multithreaded: 
@@ -595,8 +890,7 @@ When the user specifies a GEO Step (address geocoding/geofencing), follow these 
    - ❌ DO NOT use .get('address_components', {}).get('country') - this will fail!
    - ✅ ALWAYS use geofence_utils.parse_address_component() for transformation
 """
-    models = _get_applicable_models(api_key)
-    success, content, err = _call_gemini_with_candidates(api_key, models, {"contents": [{"parts": [{"text": prompt}]}]})
+    success, content, err = _call_ai(prompt)
     
     # Post-processing: Fix API key name for geofence operations
     # The AI often ignores instructions and uses 'google_api_key' instead of 'Geocoding_api_key'
@@ -641,11 +935,12 @@ When the user specifies a GEO Step (address geocoding/geofencing), follow these 
         col_str = ', '.join(input_columns) if isinstance(input_columns, list) else str(input_columns)
         header += f"\n# EXPECTED_INPUT_COLUMNS: {col_str}"
     
-    return f"{header}\n{content}" if success else f"# error: {err}\n{generate_heuristic_script(description)}"
+    if not success:
+        raise GenerationError(err or "Script generation failed.")
+    _validate_generated_code(content, get_active_provider())
+    return f"{header}\n{content}"
 
 def update_script_with_ai(existing_code, description, is_multithreaded=True, input_columns=None, allow_additional_attributes=False, enable_geofencing=False, output_config=None, output_columns=None):
-    api_key = get_gemini_api_key()
-    if not api_key: return "# API Key missing"
     
     code = sanitize_code(clean_ai_headers(existing_code))
     
@@ -870,8 +1165,7 @@ You MUST use the master_search component for ALL master data lookups, UNLESS a s
          prompt += "\nThis is the MOST IMPORTANT requirement for this script."
 
     
-    models = _get_applicable_models(api_key)
-    success, content, err = _call_gemini_with_candidates(api_key, models, {"contents": [{"parts": [{"text": prompt}]}]})
+    success, content, err = _call_ai(prompt)
     
     # Post-processing: Fix API key name for geofence operations (same as generate_script)
     if success and 'geofence_utils' in content:
@@ -902,7 +1196,10 @@ You MUST use the master_search component for ALL master data lookups, UNLESS a s
         col_str = ', '.join(input_columns) if isinstance(input_columns, list) else str(input_columns)
         header += f"\n# EXPECTED_INPUT_COLUMNS: {col_str}"
 
-    return f"{header}\n{content}" if success else f"# update error: {err}\n# Original:\n{existing_code}"
+    if not success:
+        raise GenerationError(err or "Script update failed.")
+    _validate_generated_code(content, get_active_provider())
+    return f"{header}\n{content}"
 
 if __name__ == "__main__":
     try:
@@ -910,6 +1207,12 @@ if __name__ == "__main__":
         if not raw_data.strip():
             sys.exit(0)
         data = json.loads(raw_data)
+
+        # Read-only mode used by /api/config/ai-provider to populate the UI dropdown.
+        if data.get('action') == 'provider_status':
+            print(json.dumps(provider_status()))
+            sys.exit(0)
+
         desc = data.get('generationPrompt', data.get('description', ''))
         ex_code = data.get('existing_code', '')
         cols = data.get('inputColumns', '')
