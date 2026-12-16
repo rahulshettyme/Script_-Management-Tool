@@ -1,0 +1,12 @@
+{
+  "Add_or_update_Crop_and_DOS_to_CA.py": {
+    "sha256": "5a9604a30b0566fb06e42489f7d16a0369b68888782955b7df7ee5dc0695f226",
+    "consumer": "QA_Data_Setup_Master.py",
+    "why": "QA Data Setup Master sends 'Variety Name' and resolves the variety by name; this copy stays on the name-based version and must NOT follow the regenerated standalone (which now takes 'Variety ID')"
+  },
+  "PR_Add_or_update_Crop_and_DOS_to_CA.py": {
+    "sha256": "e3db319080ab37a386fee825252a430d9d2037ace267a82cd360906cb07a9dd6",
+    "consumer": "PR_Data_Creation_Add_Area_audit_DOS_and_Crop_to_CA.py",
+    "why": "Private frozen copy taken from Add_or_update_Crop_and_DOS_to_CA.py (Variety ID, no name lookup) so regenerating the standalone cannot change the PR Data Creation flow"
+  }
+}

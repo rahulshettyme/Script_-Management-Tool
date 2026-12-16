@@ -13,7 +13,9 @@ Checks (no real API calls are made anywhere):
   1. Syntax       - node --check on JS, py_compile on Python (incl. every Converted Script)
   2. Legacy guard - standalone scripts in Converted Scripts/ unchanged vs git HEAD
                     (strict rule: scripts are never hand-edited unless the user asks)
-  3. Copies       - master_components/ step copies byte-identical to their standalone originals
+  3. Copies       - master_components/ step copies byte-identical to their standalone originals,
+                    except copies pinned in Internal Tests/pinned_copies.json (deliberately frozen),
+                    which must match their recorded sha256 instead
   4. Registry     - System/scripts_registry.json parses, unique filenames, files exist
   5. Python tests - Manager/test_qa_data_setup_master.py (master orchestration) + Internal Tests/python/test_*.py
   6. JS tests     - Internal Tests/js/*.test.js (master flow UI + backend route contract)
@@ -37,7 +39,7 @@ TESTS = os.path.join(ROOT, 'Internal Tests')
 BASELINE_FILE = os.path.join(TESTS, 'baseline.json')
 
 MASTER_SCRIPT = 'QA_Data_Setup_Master.py'
-COMBINED_SCRIPT = 'Area_Audit_and_Edit_CA_Combined.py'
+COMBINED_SCRIPT = 'PR_Data_Creation_Add_Area_audit_DOS_and_Crop_to_CA.py'
 # Converted Scripts that are tool/test artefacts, not user scripts
 NON_SCRIPT_FILES = {'thread_utils.py', 'geofence_utils.py', 'DraftTest.py', 'TestScript.py', 'verify_fix.py'}
 
@@ -115,19 +117,42 @@ def check_legacy_scripts(allowed):
 
 # ---------------------------------------------------------------- 3. master copies
 def check_master_copies():
+    """
+    Step copies normally mirror their standalone script byte for byte.
+    A copy listed in pinned_copies.json is deliberately frozen instead: it belongs to one
+    consumer that must NOT follow later regenerations of the standalone. Those are checked
+    against the recorded sha256, so they still cannot be edited unnoticed - changing one
+    means updating its pin on purpose.
+    """
     print('\n3. Master step copies', flush=True)
     comp = os.path.join(SCRIPTS, 'master_components')
     copies = sorted(glob.glob(os.path.join(comp, '*.py')))
     if not copies:
         record('copies', 'master_components present', False, 'no copies found')
         return
+    pins = {}
+    pin_file = os.path.join(TESTS, 'pinned_copies.json')
+    if os.path.exists(pin_file):
+        try:
+            with open(pin_file, encoding='utf-8') as f:
+                pins = json.load(f)
+        except Exception as e:
+            record('copies', 'pinned_copies.json parses', False, str(e)[:200])
+            return
     for c in copies:
         name = os.path.basename(c)
+        if name in pins:
+            ok = sha(c) == pins[name].get('sha256', '')
+            record('copies', f'{name} matches its pin (frozen)', ok,
+                   f"CHANGED - {pins[name].get('why', 'pinned copy')}; update the pin on purpose if intended")
+            continue
         orig = os.path.join(SCRIPTS, name)
         ok = os.path.exists(orig) and sha(orig) == sha(c)
         record('copies', f'{name} identical to standalone', ok,
                'standalone missing' if not os.path.exists(orig) else
                'DIFFERS - re-copy the standalone script (cp) after an approved change')
+    stale = [n for n in pins if not os.path.exists(os.path.join(comp, n))]
+    record('copies', 'no stale entries in pinned_copies.json', not stale, ', '.join(stale))
 
 
 # ---------------------------------------------------------------- 4. registry
@@ -245,7 +270,7 @@ def check_smoke():
 
     # Combined Area Audit + Edit CA: export-shaped row in, one clean row out (SKIP_INPUT_MERGE), both steps fail offline
     pr_row = {'CA ID': 1, 'CA Name': 'SMOKE CA', 'geoInfo': json.dumps({'type': 'FeatureCollection', 'features': []}),
-              'cropName': 'x', 'varietyName': 'SMOKE V', 'srCropId': 1, 'varietySrCropId': 1,
+              'cropName': 'x', 'varietyName': 'SMOKE V', 'varietyId': 3500001, 'srCropId': 1, 'varietySrCropId': 1,
               'sowingDate': '2026-07-30T00:00:00.000+0000'}
     code, parsed, out = _runner(f'Converted Scripts/{COMBINED_SCRIPT}', [pr_row], offline)
     ok = code == 0 and parsed and parsed.get('status') == 'success' and len(parsed.get('data') or []) == 1

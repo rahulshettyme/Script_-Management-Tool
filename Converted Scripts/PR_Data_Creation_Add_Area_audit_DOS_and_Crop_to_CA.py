@@ -1,25 +1,31 @@
 # CONFIG: isMultithreaded = True
 # CONFIG: batchSize = 5
-# EXPECTED_INPUT_COLUMNS: CA ID, CA Name, geoInfo, varietyName, sowingDate
+# EXPECTED_INPUT_COLUMNS: CA ID, CA Name, geoInfo, varietyId, sowingDate
 """
 Area Audit + Edit CA (Combined)
 
 Runs two existing standalone scripts, in this order, on the same CAs:
     1. Area Audit CA (v1)               - audits each CA with the boundary from 'geoInfo'
-    2. Add or update Crop and DOS to CA - sets variety ('varietyName') and DOS ('sowingDate')
+    2. Add or update Crop and DOS to CA - sets variety ('varietyId') and DOS ('sowingDate')
 
-Input columns: CA ID, CA Name, geoInfo, varietyName, sowingDate
+Input columns: CA ID, CA Name, geoInfo, varietyId, sowingDate
+    The variety is addressed by ID, never by name: the same variety name (e.g. 'Default',
+    'Other') exists under several crops, so a name lookup can resolve to the wrong crop's
+    variety. No variety lookup is made anywhere in this flow.
     The export of 'Get PR related info from CA' can be uploaded as-is; its other columns
-    (cropName, srCropId, varietySrCropId) are ignored - the variety name decides the crop.
+    (cropName, varietyName, srCropId, varietySrCropId) are ignored. That export carries no
+    varietyId, so 'varietyId' is filled in the template only when the variety must change;
+    left blank, the CA keeps its current variety.
 
 The step scripts are byte-identical copies stored in 'master_components/'.
-They are NOT modified; this file only builds each step's input rows and
-collects their results into one output row per input row.
+The Crop/DOS step uses its OWN private copy ('PR_Add_or_update_Crop_and_DOS_to_CA.py') so that
+regenerating the standalone script cannot change this flow. They are NOT modified; this file
+only builds each step's input rows and collects their results into one output row per input row.
 
 Per row:
     - geoInfo empty                     -> Area Audit 'Skipped'
     - geoInfo not a GeoJSON object      -> Area Audit 'Fail' (step not called, so no random boundary is used)
-    - varietyName and sowingDate empty  -> Crop/DOS 'Skipped'
+    - varietyId and sowingDate empty    -> Crop/DOS 'Skipped'
     - sowingDate '2026-07-30T00:00:00.000+0000' is sent to the step as '2026-07-30'
 The two steps are independent: a failed audit does not stop the Crop/DOS update.
 """
@@ -35,7 +41,7 @@ _COMPONENTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mast
 
 STEP_SCRIPTS = {
     'areaAudit': 'Area_Audit_CA.py',
-    'editCa': 'Add_or_update_Crop_and_DOS_to_CA.py',
+    'editCa': 'PR_Add_or_update_Crop_and_DOS_to_CA.py',
 }
 
 STATUS_COLUMNS = ['Area Audit Status', 'Crop/DOS Status']
@@ -140,11 +146,11 @@ def run(data, token, env_config):
     records = []
     for row in data:
         ca_id = _clean_id(row.get('CA ID'))
-        variety = '' if _is_blank(row.get('varietyName')) else str(row.get('varietyName')).strip()
+        variety_id = _clean_id(row.get('varietyId')) or ''
         records.append({
             'CA ID': ca_id or '',
             'CA Name': '' if _is_blank(row.get('CA Name')) else row.get('CA Name'),
-            'Variety': variety,
+            'Variety ID': variety_id,
             'DOS': _dos_value(row.get('sowingDate')),
             'Audited Area': '',
             '_geo': row.get('geoInfo'),
@@ -180,17 +186,17 @@ def run(data, token, env_config):
     for r in records:
         if not r['CA ID']:
             r['Crop/DOS Status'] = 'Fail'
-        elif not r['Variety'] and _is_blank(r['DOS']):
+        elif not r['Variety ID'] and _is_blank(r['DOS']):
             r['Crop/DOS Status'] = 'Skipped'
         else:
             todo.append(r)
     edit_rows = [{
         'CA Name': r['CA Name'],
         'CA ID': _as_number(r['CA ID']),
-        'Variety Name': r['Variety'],
+        'Variety ID': _as_number(r['Variety ID']),
         'Date of Sowing (YYYY-MM-DD)': r['DOS'],
     } for r in todo]
-    _log_inputs('editCa', edit_rows, ['CA Name', 'CA ID', 'Variety Name', 'Date of Sowing (YYYY-MM-DD)'])
+    _log_inputs('editCa', edit_rows, ['CA Name', 'CA ID', 'Variety ID', 'Date of Sowing (YYYY-MM-DD)'])
     for r, res in zip(todo, _run_step('editCa', edit_rows, token, env_config)):
         ok = _is_pass(res)
         r['Crop/DOS Status'] = 'Pass' if ok else 'Fail'
@@ -203,13 +209,13 @@ def run(data, token, env_config):
         ran = [r[c] for c in STATUS_COLUMNS if r[c] != 'Skipped']
         all_ok = bool(ran) and all(s == 'Pass' for s in ran)
         if not ran and not r['_messages']:
-            r['_messages'].append('Nothing to apply: geoInfo, varietyName and sowingDate are empty')
+            r['_messages'].append('Nothing to apply: geoInfo, varietyId and sowingDate are empty')
         crop_ok = r['Crop/DOS Status'] == 'Pass'
         row = {
             'CA ID': r['CA ID'],
             'CA Name': r['CA Name'],
             'Audited Area': r['Audited Area'],
-            'Variety': r['Variety'] if crop_ok else '',
+            'Variety ID': r['Variety ID'] if crop_ok else '',
             'DOS': r['DOS'] if crop_ok else '',
         }
         for c in STATUS_COLUMNS:

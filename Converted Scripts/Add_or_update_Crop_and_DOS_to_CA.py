@@ -1,6 +1,8 @@
+# CONFIG: isMultithreaded = True
+# CONFIG: batchSize = 5
 # CONFIG: enableGeofencing = False
 # CONFIG: allowAdditionalAttributes = False
-# EXPECTED_INPUT_COLUMNS: CA Name, CA ID, Variety Name, Date of Sowing (YYYY-MM-DD)
+# EXPECTED_INPUT_COLUMNS: CA Name, CA ID, Variety ID, Date of Sowing (YYYY-MM-DD)
 
 def run(data, token, env_config):
     import pandas as pd
@@ -223,131 +225,84 @@ def run(data, token, env_config):
     builtins.wk = wk
     builtins.wb = wk
     wb = wk
-    global _variety_cache
-    _variety_cache = {}
 
-    def parse_excel_date(val):
-        """
-    Converts Excel serial date numbers or typical date string formats to standard target format:
-    YYYY-MM-DDT00:00:00.000+0000
-    """
-        if val is None or str(val).strip() == '':
+    def excel_to_iso_date(val, col_name=None):
+        if val is None or val == '':
             return None
         val_str = str(val).strip()
-        try:
-            val_float = float(val_str)
-            if 0 < val_float < 100000:
-                dt = datetime(1899, 12, 30) + timedelta(days=val_float)
+        is_date_col = False
+        if col_name:
+            date_keywords = ['date', 'dos', 'dob', 'time', 'sowing', 'pruning', 'harvest']
+            col_lower = str(col_name).lower()
+            if any((kw in col_lower for kw in date_keywords)):
+                is_date_col = True
+        if is_date_col:
+            try:
+                float_val = float(val_str)
+                base_date = datetime(1899, 12, 30)
+                delta = timedelta(days=float_val)
+                dt = base_date + delta
                 return dt.strftime('%Y-%m-%dT00:00:00.000+0000')
-        except ValueError:
-            pass
-        for fmt in ('%Y-%m-%d', '%Y/%m/%d', '%d-%m-%Y', '%d/%m/%Y', '%Y-%m-%dT%H:%M:%S.%fZ', '%Y-%m-%dT%H:%M:%S.%f+0000', '%Y-%m-%dT%H:%M:%SZ'):
+            except (ValueError, TypeError):
+                pass
+        for fmt in ('%Y-%m-%d', '%Y/%m/%d', '%d-%m-%Y', '%d/%m/%Y', '%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S'):
             try:
                 dt = datetime.strptime(val_str, fmt)
                 return dt.strftime('%Y-%m-%dT00:00:00.000+0000')
             except ValueError:
                 continue
-        if 'T00:00:00.000+0000' in val_str:
+        if 'T' in val_str and ('+' in val_str or 'Z' in val_str):
             return val_str
-        if len(val_str) >= 10 and val_str[4] in ('-', '/') and (val_str[7] in ('-', '/')):
-            prefix = val_str[:10].replace('/', '-')
-            return f'{prefix}T00:00:00.000+0000'
-        return None
+        elif len(val_str) == 10 and val_str[4] == '-' and (val_str[7] == '-'):
+            return f'{val_str}T00:00:00.000+0000'
+        return val_str
 
     def process_row(row):
-        env_config = builtins.env_config
-        variety_name = str(row.get('Variety Name') or '').strip()
         ca_id = row.get('CA ID')
         if not ca_id:
             row['Status'] = 'Fail'
             row['Response'] = 'CA ID is missing'
             return row
-        variety_id = None
-        if variety_name:
-            with _lock:
-                cached_val = _variety_cache.get(variety_name.lower())
-            if cached_val:
-                variety_id = cached_val
-                print(f'[LOOKUP_VARIETY] {variety_name} → ID: {variety_id} (Cached)')
-            else:
-                headers = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
-                url_variety = f'{base_url}/services/farm/api/crops/details/filter?page=0&size=100&sort=name,asc'
-                payload_variety = {'search': variety_name}
-                try:
-                    resp = _log_post(url_variety, headers=headers, json=payload_variety)
-                    if resp.ok:
-                        data_list = resp.json()
-                        for crop in data_list:
-                            for child in crop.get('children', []):
-                                if child.get('name', '').strip().lower() == variety_name.lower():
-                                    variety_id = child.get('id')
-                                    break
-                            if variety_id:
-                                break
-                        if not variety_id and data_list:
-                            for crop in data_list:
-                                children = crop.get('children', [])
-                                if children:
-                                    variety_id = children[0].get('id')
-                                    break
-                        if variety_id:
-                            with _lock:
-                                _variety_cache[variety_name.lower()] = variety_id
-                            print(f'[LOOKUP_VARIETY] {variety_name} → ID: {variety_id}')
-                        else:
-                            print(f'[LOOKUP_VARIETY] {variety_name} → ID: Not Found')
-                    else:
-                        print(f'[LOOKUP_VARIETY] {variety_name} → API Error: Status {resp.status_code}')
-                except Exception as e:
-                    print(f'[LOOKUP_VARIETY] {variety_name} → Exception: {str(e)}')
+        headers = {'Authorization': f'Bearer {builtins.token}', 'Content-Type': 'application/json'}
+        get_url = f'{base_url}/services/farm/api/croppable-areas/{ca_id}'
         try:
-            ca_id_clean = int(float(ca_id))
-        except Exception:
-            ca_id_clean = str(ca_id).strip()
-        url_get = f'{base_url}/services/farm/api/croppable-areas/{ca_id_clean}'
-        headers_get = {'Authorization': f'Bearer {token}'}
-        print(f'[CA_LOOKUP] CA ID: {ca_id_clean} → Fetching details')
-        try:
-            resp_get = _log_get(url_get, headers=headers_get)
-            if not resp_get.ok:
+            get_response = _log_get(get_url, headers=headers)
+            if not get_response.ok:
                 row['Status'] = 'Fail'
-                row['Response'] = f'Failed to fetch CA details: {resp_get.status_code}'
+                row['Response'] = f'Failed to fetch CA details: {get_response.text}'
                 return row
-            ca_data = resp_get.json()
+            ca_payload = get_response.json()
         except Exception as e:
             row['Status'] = 'Fail'
-            row['Response'] = f'Exception fetching CA details: {str(e)}'
+            row['Response'] = f'Error fetching CA details: {str(e)}'
             return row
-        if variety_id is not None:
-            ca_data['varietyId'] = variety_id
+        variety_id = row.get('Variety ID')
+        if variety_id is not None and str(variety_id).strip() != '':
+            try:
+                ca_payload['varietyId'] = int(float(str(variety_id)))
+            except ValueError:
+                ca_payload['varietyId'] = variety_id
         sowing_date_raw = row.get('Date of Sowing (YYYY-MM-DD)')
-        sowing_date_formatted = parse_excel_date(sowing_date_raw)
-        if sowing_date_formatted:
-            ca_data['sowingDate'] = sowing_date_formatted
-        usable_area = ca_data.get('usableArea') or {}
-        declared_area = ca_data.get('declaredArea') or {}
-        ca_data['usableAreaCount'] = usable_area.get('count')
-        ca_data['declaredAreaCount'] = declared_area.get('count')
-        ca_data['auditedAreaCount'] = (ca_data.get('auditedArea') or {}).get('count', '')
-        if 'caLinkFarmers' not in ca_data:
-            ca_data['caLinkFarmers'] = []
-        url_put = f'{base_url}/services/farm/api/croppable-areas'
-        headers_put = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
+        if sowing_date_raw is not None and str(sowing_date_raw).strip() != '':
+            formatted_sowing_date = excel_to_iso_date(sowing_date_raw, 'Date of Sowing (YYYY-MM-DD)')
+            if formatted_sowing_date:
+                ca_payload['sowingDate'] = formatted_sowing_date
+        put_url = f'{base_url}/services/farm/api/croppable-areas'
         try:
-            resp_put = _log_put(url_put, headers=headers_put, json=ca_data)
-            if resp_put.ok:
+            put_response = _log_put(put_url, headers=headers, json=ca_payload)
+            if put_response.ok:
                 row['Status'] = 'Pass'
+                row['Response'] = 'Success'
             else:
                 row['Status'] = 'Fail'
-                row['Response'] = f'Failed to update CA: {resp_put.status_code} - {resp_put.text[:200]}'
+                row['Response'] = f'Failed to update CA: {put_response.text}'
         except Exception as e:
             row['Status'] = 'Fail'
-            row['Response'] = f'Exception updating CA: {str(e)}'
+            row['Response'] = f'Error updating CA: {str(e)}'
         return row
 
     def _user_run(data, token, env_config):
         return thread_utils.run_in_parallel(process_func=process_row, items=data, token=token, env_config=env_config)
-    _lock = thread_utils.create_lock()
     res = _user_run(data, token, env_config)
     try:
         if res is None and hasattr(builtins, 'data_df'):
