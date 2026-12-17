@@ -556,6 +556,17 @@
             background-color: #059669 !important;
         }
 
+        .wake-lock-badge {
+            margin-left: auto;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #047857;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            border-radius: 999px;
+            padding: 0.15rem 0.6rem;
+        }
+
         .consent-modal-overlay {
             position: fixed;
             top: 0;
@@ -568,6 +579,17 @@
             align-items: center;
             z-index: 2000;
             backdrop-filter: blur(4px);
+        }
+
+        /* Anchored mode: used when this page is embedded (Meta Console) and the
+           OUTER page is the scroller. There, position:fixed pins to the whole
+           iframe, not to what the user can see, so the dialog is placed next to
+           the button that opened it instead - that is on screen by definition. */
+        .consent-modal-overlay.anchored {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            align-items: flex-start;
         }
 
         .consent-modal-box {
@@ -1213,6 +1235,11 @@
                     <span style="color: var(--text-secondary);">Progress:</span>
                     <span id="progress-text" style="color: #264554; font-weight: bold; margin-left: 0.5rem;">0 /
                         0</span>
+                    <!-- Shown only while the screen wake lock is actually held -->
+                    <span id="wake-lock-badge" class="wake-lock-badge hidden"
+                        title="The screen is kept awake while this run is in progress, so the machine does not sleep mid-run.">
+                        &#128161; Screen kept awake
+                    </span>
                 </div>
                 <div class="progress-bar-container">
                     <div id="progress-bar" class="progress-bar" style="width: 0%;"></div>

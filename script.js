@@ -1663,9 +1663,73 @@ function formatDuration(ms) {
 }
 
 // Start execution - initializes UI and timer
+// =============================================
+// SCREEN WAKE LOCK
+// ---------------------------------------------
+// A run is driven by THIS page: each batch is dispatched only after the
+// previous one answers. If the machine sleeps mid-run the loop stops, and a
+// batch already sent to the server can create its data while its result is
+// lost. So the screen is held awake for as long as a run is in progress, the
+// way a video player does it.
+//
+// The browser releases the lock whenever the tab is hidden, so it is taken
+// again when the tab comes back. Needs https or localhost; where the API is
+// missing (older browsers, Safari before 16.4) everything else still works.
+// =============================================
+
+let screenWakeLock = null;
+
+async function acquireScreenWakeLock() {
+    if (!('wakeLock' in navigator)) {
+        console.log('[WakeLock] Not supported by this browser - the screen may sleep during a run.');
+        updateWakeLockBadge(false);
+        return;
+    }
+    try {
+        screenWakeLock = await navigator.wakeLock.request('screen');
+        screenWakeLock.addEventListener('release', () => {
+            console.log('[WakeLock] Released by the browser.');
+            screenWakeLock = null;
+            updateWakeLockBadge(false);
+        });
+        console.log('[WakeLock] Screen held awake for this run.');
+        updateWakeLockBadge(true);
+    } catch (err) {
+        // A denied or failed request must never stop a run.
+        console.warn('[WakeLock] Could not hold the screen:', err && err.message);
+        screenWakeLock = null;
+        updateWakeLockBadge(false);
+    }
+}
+
+function releaseScreenWakeLock() {
+    if (screenWakeLock) {
+        screenWakeLock.release().catch(() => {});
+        screenWakeLock = null;
+    }
+    updateWakeLockBadge(false);
+}
+
+function updateWakeLockBadge(held) {
+    const badge = document.getElementById('wake-lock-badge');
+    if (!badge) return;
+    badge.classList.toggle('hidden', !held);
+}
+
+// The lock is dropped when the tab is hidden; take it again on return, but
+// only while a run is still going.
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && window.isExecutionActive && !screenWakeLock) {
+        acquireScreenWakeLock();
+    }
+});
+
 function startExecution(buttonText = '⏳ Processing...') {
     executionStartTime = Date.now();
     window.isExecutionActive = true;
+
+    // Hold the screen awake: a sleeping machine stops the batch loop mid-run.
+    acquireScreenWakeLock();
 
     // Destroy any existing filter (new run wipes previous results)
     if (activeResultsFilter) {
@@ -1710,6 +1774,7 @@ function updateProgress(current, total, passCount, failCount) {
 // Complete execution - stops timer, shows download button, initializes filter
 function completeExecution() {
     window.isExecutionActive = false;
+    releaseScreenWakeLock();
     // Stop timer
     if (executionTimerInterval) {
         clearInterval(executionTimerInterval);
@@ -2579,13 +2644,55 @@ if (elements.v2ResolveBtn) {
 // =============================================
 // CONSENT MODAL LOGIC
 // =============================================
+// Opens the consent dialog WHERE THE USER IS.
+//
+// The overlay is position:fixed, which centres it in the viewport - right on
+// this page on its own. Embedded in Meta Console the iframe is as tall as its
+// content and the OUTER page scrolls, so the iframe's "viewport" is the whole
+// page: the dialog landed near the top and a user scrolled further down saw
+// nothing but a dimmed page. When this document is not its own scroller, the
+// dialog is instead placed against the button that opened it.
+function showConsentModal(trigger) {
+    const modal = elements.consentModal;
+    if (!modal) return;
+
+    const box = modal.querySelector('.consent-modal-box');
+    const doc = document.documentElement;
+    const scrollsItself = doc.scrollHeight > doc.clientHeight + 1;
+
+    modal.classList.remove('anchored');
+    modal.style.height = '';
+    if (box) box.style.marginTop = '';
+
+    if (!scrollsItself && trigger) {
+        const rect = trigger.getBoundingClientRect();
+        const top = Math.max(8, rect.top + window.scrollY - 40);
+        modal.classList.add('anchored');
+        modal.style.height = doc.scrollHeight + 'px';
+        if (box) box.style.marginTop = top + 'px';
+    }
+
+    modal.classList.remove('hidden');
+
+    // Harmless where the document cannot scroll; brings the dialog into view
+    // where it can.
+    if (box && box.scrollIntoView) {
+        box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+}
+
+function hideConsentModal() {
+    if (!elements.consentModal) return;
+    elements.consentModal.classList.add('hidden');
+}
+
 if (elements.consentBtn) {
     elements.consentBtn.addEventListener('click', () => {
         if (elements.consentModal) {
             if (elements.consentCheckbox) elements.consentCheckbox.checked = isPreReqChecked;
             if (elements.consentFeedback) elements.consentFeedback.value = preReqFeedback;
             validateConsentForm();
-            elements.consentModal.classList.remove('hidden');
+            showConsentModal(elements.consentBtn);
         }
     });
 }
@@ -2607,11 +2714,7 @@ if (elements.consentFeedback) {
 }
 
 if (elements.consentCancelBtn) {
-    elements.consentCancelBtn.addEventListener('click', () => {
-        if (elements.consentModal) {
-            elements.consentModal.classList.add('hidden');
-        }
-    });
+    elements.consentCancelBtn.addEventListener('click', hideConsentModal);
 }
 
 if (elements.consentSaveBtn) {
@@ -2628,9 +2731,7 @@ if (elements.consentSaveBtn) {
             elements.executeBtn.disabled = false;
         }
         
-        if (elements.consentModal) {
-            elements.consentModal.classList.add('hidden');
-        }
+        hideConsentModal();
     });
 }
 

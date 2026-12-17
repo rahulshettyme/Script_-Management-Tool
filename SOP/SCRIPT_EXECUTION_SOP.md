@@ -112,8 +112,30 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 | E10 | `Uploaded_File.xlsx` is resolved against the server cwd - concurrent runs can clash. |
 | E11 | Group-by / GDPR UI elements referenced in script.js do not exist in the page (dead code). |
 | E12 | Consent threshold uses full file row count (`> 10`), not rows after Start Row. |
+| E13 | **A run is driven by the page, not the server.** Each batch is dispatched only after the previous one answers, so if the machine sleeps the run stops, and a batch already sent can create its data while its result is lost. The page therefore holds a **screen wake lock** for the length of a run (below). The lock cannot survive the tab being hidden - the browser releases it and the page takes it again on return - so a long run minimised in the background is still exposed. |
+| E14 | Embedded in Meta Console the iframe is as tall as its content and the OUTER page scrolls, so `position: fixed` pins to the whole embedded page, not to what the user sees. Any new dialog must be anchored the way the consent dialog is (`showConsentModal`), or it will open off screen. |
+
+### Screen wake lock (`script.js`)
+
+`startExecution()` calls `acquireScreenWakeLock()` and `completeExecution()` releases it, so the
+screen is held awake exactly for the length of a run and a badge ("Screen kept awake") appears beside
+the progress count while the lock is really held. The lock is re-taken on `visibilitychange` when the
+tab comes back, but only while `window.isExecutionActive`. Everything is guarded: a browser without
+`navigator.wakeLock` (Safari before 16.4) or a refused request logs and carries on - a failed lock
+can never stop a run. Needs https or localhost, which both the local page and the deployed one are.
+
+### Dialogs when the page is embedded (`showConsentModal`)
+
+The consent dialog is centred with `position: fixed` on its own page. When the document is NOT its
+own scroller - the embedded case - the overlay switches to `.anchored` (absolute, full document
+height) and the box is placed just above the button that opened it, which is on screen by definition.
+See caveat E14.
 
 ## 7. Change log (tool changes affecting execution)
+- 2026-12-17 - Screen wake lock held for the length of a run (caveat E13), and the bulk-execution
+  consent dialog is now anchored to its trigger when the page is embedded: it was opening near the
+  top of the iframe, so a user scrolled further down saw only a dimmed page (caveat E14). Covered by
+  `Internal Tests/js/execution_screen_and_modal.test.js` (23 checks).
 - 2026-12-17 - Tenant script groups: `script.js` reads the new registry key `tenantConfig`, fills the
   `#tenant-variant-group` dropdown in `createbulkdata.html` and sends the picked tenant's filename to
   `/api/scripts/execute`. Opt-in by that key; every existing registry entry lacks it, so selection and
