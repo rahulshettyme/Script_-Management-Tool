@@ -2956,5 +2956,380 @@
         }
       ]
     }
+  },
+  {
+    "name": "Farmer User Assignment - Remove existing and add new",
+    "filename": "Farmer_User_Assignment_-_Remove_existing_and_add_new.py",
+    "team": "Both",
+    "description": "Note: This script will remove all the existing users and add only mentioned user",
+    "expected_columns": [
+      "Farmer Name",
+      "Farmer ID",
+      "User ID"
+    ],
+    "columns": [
+      {
+        "name": "Farmer Name",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "Farmer ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      },
+      {
+        "name": "User ID",
+        "type": "Mandatory",
+        "description": "Auto-detected"
+      }
+    ],
+    "outputColumns": [
+      "Status"
+    ],
+    "requiresLogin": true,
+    "isMultithreaded": false,
+    "batchSize": 5,
+    "allowLargeBatch": false,
+    "groupByColumn": "",
+    "enableGeofencing": false,
+    "allowAdditionalAttributes": false,
+    "additionalAttributes": [],
+    "outputConfig": {
+      "uiMapping": [
+        {
+          "colName": "Farmer Name",
+          "value": "",
+          "logic": "from excel column 'Farmer Name'"
+        },
+        {
+          "colName": "Farmer ID",
+          "value": "",
+          "logic": "from excel column 'Farmer ID'"
+        },
+        {
+          "colName": "User ID",
+          "value": "",
+          "logic": "from excel column 'User ID'"
+        },
+        {
+          "colName": "Status",
+          "value": "Success or Failed",
+          "logic": "if the response status code is 200, mark as 'Success', else as 'Failed'"
+        }
+      ],
+      "aiInstructions": "",
+      "excelMapping": [],
+      "isDynamicUI": true,
+      "passCriteria": null
+    },
+    "generation_prompt": "Script Name: Farmer User Assignment - Remove existing and add new\nExcel Columns: Farmer Name, Farmer ID, User ID\n\nOUTPUT MAPPING CONFIGURATION:\n- UI Output Definition:\n- UI Column 'Farmer Name': Set to '' (Logic: from excel column 'Farmer Name')\n- UI Column 'Farmer ID': Set to '' (Logic: from excel column 'Farmer ID')\n- UI Column 'User ID': Set to '' (Logic: from excel column 'User ID')\n- UI Column 'Status': Set to 'Success or Failed' (Logic: if the response status code is 200, mark as 'Success', else as 'Failed')\nIMPORTANT: Include this configuration as a comment block at the top of the generated Python script for reference.\n\nStep 1 [API]:\n  - Step/Variable Name: Farmer_User_Reassign\n  - Call POST /services/farm/api/farmers/reassign-multiple-users?farmers=<Farmer ID>&users=<User ID>\n  - Payload Type: JSON\n  - Payload Example: farmers=3278752&users=10851\n  - Expected Response: [ {  \"id\" : 3278752,  \"firstName\" : \"RS Test 17157 F 1\",  \"lastName\" : null,  \"gender\" : null,  \"images\" : null,  \"status\" : null,  \"data\" : {    \"countryCode_mobileNumber\" : \"+91\",    \"countryCode\" : \"+91\",    \"mobileNumber\" : \"9125100201\",    \"farmeradditionl3\" : \"A\",    \"farmeradditionl4\" : \"A\",    \"farmeradditionl2\" : \"A\"  },  \"contractorId\" : null,  \"contractorName\" : null,  \"contractorLocation\" : null,  \"clientId\" : \"3f6f0a06-8e48-4ba7-b9e0-d73408cc3058\",  \"declaredArea\" : null,  \"address\" : {    \"id\" : 3278802,    \"formattedAddress\" : \"Madhugiri\",    \"postalCode\" : \"\",    \"locality\" : \"\",    \"data\" : null,    \"administrativeAreaLevel5\" : null,    \"administrativeAreaLevel4\" : null,    \"administrativeAreaLevel3\" : null,    \"administrativeAreaLevel2\" : \"\",    \"administrativeAreaLevel1\" : \"\",    \"country\" : \"\",    \"latitude\" : null,    \"longitude\" : null,    \"placeId\" : null,    \"sublocalityLevel1\" : \"\",    \"sublocalityLevel2\" : \"\",    \"sublocalityLevel3\" : null,    \"sublocalityLevel4\" : null,    \"sublocalityLevel5\" : null,    \"houseNo\" : \"\",    \"buildingName\" : \"\",    \"landmark\" : \"\",    \"clientId\" : \"3e5935b5-74ea-4bc2-ad68-ef08eaaac868\"  },  \"farmerCode\" : \"RSTest17157F1\",  \"isDeleted\" : false,  \"email\" : null,  \"deviceToken\" : null,  \"deviceType\" : null,  \"isAcreSquareEnabled\" : null,  \"isGDPRCompliant\" : true,  \"companyId\" : 1251,  \"createdDate\" : \"2025-02-10T12:52:05.844Z\",  \"lastModifiedDate\" : \"2026-12-17T07:51:10.262Z\",  \"loginType\" : null,  \"externalId\" : null,  \"assignedTo\" : [ {    \"id\" : 10851,    \"name\" : \"RS ASP user 1\",    \"data\" : {      \"geoIds\" : [ 656497 ],      \"environment\" : \"dev\",      \"countryIsoCode\" : \"IN\",      \"srRegionEnabled\" : false,      \"profilePic\" : [ {        \"size\" : 136969,        \"active\" : true,        \"channel\" : \"web\",        \"feature\" : \"user\",        \"imageLat\" : null,        \"imageLong\" : null,        \"imageType\" : \"profile\",        \"identifier\" : \"5dbd707d-c55f-465f-8872-04d2217da8cf\",        \"contentType\" : \"image/png\",        \"imageSource\" : null,        \"capturedDateTime\" : null,        \"originalFileName\" : \"Crop health1745301296519.png\"      } ],      \"isExecutiveProfileEnabled\" : true,      \"isSREnabled\" : true    },    \"assignedManagersName\" : [ ],    \"conversionFactor\" : null,    \"managers\" : [ 249051, 3448252 ],    \"userStatus\" : \"ACTIVE\",    \"location\" : null,    \"contactNumber\" : \"2022280601\",    \"email\" : \"rahul.shetty123@cropin.com\",    \"preferences\" : {      \"id\" : 10901,      \"currency\" : \"INR\",      \"language\" : \"en\",      \"timeZone\" : \"IST\",      \"areaUnits\" : \"ACRE\",      \"locale\" : \"en-IN\",      \"data\" : {        \"placePreferences\" : [ ],        \"cropPreferences\" : [ ],        \"cropUnit\" : \"Tonne\",        \"locationIds\" : [ ],        \"assetTag\" : [ ],        \"precipitationUnit\" : \"Millimeters\",        \"cropInfo\" : {          \"crops\" : [ {            \"id\" : 1734751,            \"name\" : \"Beerakaya\",            \"srCropId\" : null,            \"srCropCode\" : \"Beerakaya\"          } ],          \"allVarieties\" : false        },        \"form\" : [ ],        \"planTypePreferences\" : [ ],        \"farmerTag\" : [ ],        \"caTag\" : [ 3511704, 3497604, 3497605 ],        \"tempratureUnit\" : \"Celsius\",        \"projectPreferences\" : [ {          \"id\" : 3334252,          \"name\" : \"RS New Yield Testing (Don't add or modify data)\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 3316602,          \"name\" : \"RS Sanity Testing\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 3370902,          \"name\" : \"1004projectdeforest\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 3940652,          \"name\" : \"RS Yield Unit Testing\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 4242802,          \"name\" : \"Project Mills\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 4278052,          \"name\" : \"Nalua KLA_ALR_ENALU\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 4089503,          \"name\" : \"RS PR Data Testing\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 4155902,          \"name\" : \"RS Multiple Yield Testing\",          \"status\" : \"CURRENT\"        }, {          \"id\" : 4176752,          \"name\" : \"RS Asset project test 2\",          \"status\" : \"CURRENT\"        } ]      },      \"locations\" : null    },    \"address\" : null,    \"assignedTo\" : null,    \"managersName\" : null,    \"companyId\" : 1251,    \"parentCompanyId\" : null,    \"userRoleId\" : 1288801,    \"userRoleName\" : \"RS PR Testing\",    \"correspondingKcId\" : null,    \"resources\" : null,    \"countryCode\" : \"+91\",    \"companyStatus\" : null,    \"clientId\" : \"8c21266e-2e0f-4367-990d-02d832a63e73\",    \"images\" : {      \"Crop health1745301296519.png\" : \"data.profilePic\"    },    \"companyPreferences\" : null,    \"locations\" : {      \"id\" : 10801,      \"name\" : \"Madhugiri\",      \"administrativeAreaLevel5\" : null,      \"administrativeAreaLevel4\" : null,      \"administrativeAreaLevel3\" : null,      \"administrativeAreaLevel2\" : \"Tumkur\",      \"administrativeAreaLevel1\" : \"Karnataka\",      \"country\" : \"India\",      \"latitude\" : null,      \"longitude\" : null,      \"sublocalityLevel1\" : null,      \"sublocalityLevel2\" : null,      \"sublocalityLevel3\" : null,      \"sublocalityLevel4\" : null,      \"sublocalityLevel5\" : null,      \"geoInfo\" : {        \"type\" : \"FeatureCollection\",        \"features\" : [ {          \"type\" : \"Feature\",          \"geometry\" : {            \"type\" : \"Polygon\",            \"coordinates\" : [ [ [ 77.20161447330734, 13.65524492156377 ], [ 77.22195632577765, 13.65524492156377 ], [ 77.22195632577765, 13.66900637679743 ], [ 77.20161447330734, 13.66900637679743 ], [ 77.20161447330734, 13.65524492156377 ] ] ]          },          \"properties\" : { }        } ]      },      \"bounds\" : {        \"southwest\" : {          \"lat\" : 13.65524492156377,          \"lng\" : 77.20161447330734        },        \"northeast\" : {          \"lat\" : 13.66900637679743,          \"lng\" : 77.22195632577765        }      },      \"placeId\" : \"ChIJsfkoVqO0sTsRLbvVqd06cTU\"    },    \"enabled\" : true,    \"isAcreSquareUser\" : false,    \"isGDPRCompliant\" : true,    \"lastModifiedDate\" : \"2026-12-17T06:09:46.485Z\",    \"loginType\" : null,    \"executiveRoleUser\" : true,    \"preferredName\" : \"2022280601\",    \"deviceToken\" : \"e4UTRi7BR46CWt_xvrW0E3:APA91bGOlA93Yx7WqMcLo7hEGRZ7qkegGaCHC6tAQaRGAlHW5Rb3g5VGmwIncjsh3mpZM9yZl0l8Io_1QbX6iJsHXS0XFFLYVIK0GyhjCybZ5sz7UXKXZ0A\",    \"deviceType\" : \"samsung/m32dd/m32:13/TP1A.220624.014/M325FXXU8DWI1:user/release-keysSM-M325F\",    \"createdBy\" : \"1401\",    \"lastModifiedBy\" : \"10851\",    \"deleted\" : false  } ],  \"deleted\" : false,  \"massUpload\" : false,  \"acreSquareEnabled\" : null} ]\n  - Instructions: 1. Create the payload for the API using 'Farmer ID', 'User ID' columns in excel   2. Hit the API   3. If the status code is 200 and response.assignedTo.id is same as 'User ID' column, mark row as 'Success'\n\n"
+  },
+  {
+    "name": "Deforestation Data Creation",
+    "filename": "Deforestation_Data_Creation_Default.py",
+    "team": "Both",
+    "description": "Creates the whole chain per row: Add Farmer -> Add Asset -> Assign & Validate to Project. Area Audit and Add Crop / DOS are optional steps - tick them to run them; their columns are only in the template, and only required, when ticked. All new data: no existing farmer, asset or CA. Every API input comes from the sheet; a row missing anything is failed before any API call, naming every missing field. Addresses are plain text (no geocoding).\nPick the customer in the Tenant dropdown: every tenant runs the same steps and only the payload attributes differ.",
+    "expected_columns": [
+      "Farmer Name",
+      "Farmer Code",
+      "Phone Number",
+      "AssignedTo User ID",
+      "Asset Name",
+      "Soil Type",
+      "Irrigation Type",
+      "Declared Area",
+      "Project ID",
+      "Coordinates",
+      "Variety Name",
+      "Date of Sowing (YYYY-MM-DD)"
+    ],
+    "columns": [
+      {
+        "name": "Farmer Name",
+        "type": "Mandatory",
+        "description": "Farmer name (Add Farmer)"
+      },
+      {
+        "name": "Farmer Code",
+        "type": "Mandatory",
+        "description": "Farmer code - rows repeating a code share one farmer"
+      },
+      {
+        "name": "Phone Number",
+        "type": "Mandatory",
+        "description": "Format '91 9876543210' (country code, space, number)"
+      },
+      {
+        "name": "AssignedTo User ID",
+        "type": "Mandatory",
+        "description": "Numeric user id the farmer is assigned to"
+      },
+      {
+        "name": "Farmer Address",
+        "type": "Optional",
+        "description": "Plain text address (no geocoding)"
+      },
+      {
+        "name": "Asset Name",
+        "type": "Mandatory",
+        "description": "Asset name (Add Asset)"
+      },
+      {
+        "name": "Soil Type",
+        "type": "Mandatory",
+        "description": "Soil type name exactly as in the app"
+      },
+      {
+        "name": "Irrigation Type",
+        "type": "Mandatory",
+        "description": "Irrigation type name exactly as in the app"
+      },
+      {
+        "name": "Declared Area",
+        "type": "Mandatory",
+        "description": "Declared area, number"
+      },
+      {
+        "name": "Asset Address",
+        "type": "Optional",
+        "description": "Plain text address (no geocoding)"
+      },
+      {
+        "name": "Project ID",
+        "type": "Mandatory",
+        "description": "Project the asset is assigned and validated into"
+      },
+      {
+        "name": "Coordinates",
+        "type": "Mandatory",
+        "description": "Area audit boundary (GeoJSON FeatureCollection or [[[lon,lat],...]]) - only with the Area Audit step"
+      },
+      {
+        "name": "Variety ID",
+        "type": "Mandatory",
+        "description": "Numeric variety id (crop child id) - only with the Add Crop / DOS step"
+      },
+      {
+        "name": "Date of Sowing (YYYY-MM-DD)",
+        "type": "Mandatory",
+        "description": "Date of sowing, e.g. 2026-01-15 - only with the Add Crop / DOS step"
+      }
+    ],
+    "outputColumns": [
+      "Farmer ID",
+      "Asset ID",
+      "CA ID",
+      "Audited Area",
+      "Farmer Status",
+      "Asset Status",
+      "Validate Status",
+      "Area Audit Status",
+      "Crop/DOS Status",
+      "Status",
+      "Response"
+    ],
+    "requiresLogin": true,
+    "isMultithreaded": true,
+    "batchSize": 5,
+    "allowLargeBatch": false,
+    "groupByColumn": "",
+    "enableGeofencing": false,
+    "allowAdditionalAttributes": false,
+    "additionalAttributes": [],
+    "tenantConfig": {
+      "label": "Tenant",
+      "default": "Default",
+      "variants": [
+        {
+          "tenant": "Default",
+          "filename": "Deforestation_Data_Creation_Default.py",
+          "description": "Standard payload - no tenant-specific attributes."
+        },
+        {
+          "tenant": "batmx",
+          "filename": "Deforestation_Data_Creation_batmx.py",
+          "description": "Farmer: name, assigned to, address (formatted, country, district, village). Asset: name, belongs to, declared area, address. No farmer code, phone, soil or irrigation type. District/Village are not mandatory - blank is sent empty.",
+          "columns": [
+            {
+              "name": "Farmer Name",
+              "type": "Mandatory",
+              "description": "Farmer name -> farmer.firstName (also the farmer key: rows sharing it share one farmer)"
+            },
+            {
+              "name": "AssignedTo User ID",
+              "type": "Mandatory",
+              "description": "Numeric user id -> farmer.assignedTo"
+            },
+            {
+              "name": "Farmer Address",
+              "type": "Mandatory",
+              "description": "Farmer address -> address.formattedAddress"
+            },
+            {
+              "name": "Farmer Country",
+              "type": "Mandatory",
+              "description": "Farmer country -> address.country"
+            },
+            {
+              "name": "Farmer District",
+              "type": "Optional",
+              "description": "Farmer district -> address.administrativeAreaLevel2 (blank = sent empty)"
+            },
+            {
+              "name": "Farmer Village",
+              "type": "Optional",
+              "description": "Farmer village -> address.locality (blank = sent empty)"
+            },
+            {
+              "name": "Asset Name",
+              "type": "Mandatory",
+              "description": "Asset name -> asset.name"
+            },
+            {
+              "name": "Declared Area",
+              "type": "Mandatory",
+              "description": "Declared area, number -> declaredArea.count"
+            },
+            {
+              "name": "Asset Address",
+              "type": "Mandatory",
+              "description": "Asset address -> address.formattedAddress"
+            },
+            {
+              "name": "Asset Country",
+              "type": "Mandatory",
+              "description": "Asset country -> address.country"
+            },
+            {
+              "name": "Asset District",
+              "type": "Optional",
+              "description": "Asset district -> address.administrativeAreaLevel2 (blank = sent empty)"
+            },
+            {
+              "name": "Asset Village",
+              "type": "Optional",
+              "description": "Asset village -> address.locality (blank = sent empty)"
+            },
+            {
+              "name": "Project ID",
+              "type": "Mandatory",
+              "description": "Project the asset is assigned and validated into"
+            },
+            {
+              "name": "Coordinates",
+              "type": "Mandatory",
+              "description": "Area audit boundary (GeoJSON FeatureCollection or [[[lon,lat],...]]) - only with the Area Audit step"
+            },
+            {
+              "name": "Variety ID",
+              "type": "Mandatory",
+              "description": "Numeric variety id (crop child id) - only with the Add Crop / DOS step"
+            },
+            {
+              "name": "Date of Sowing (YYYY-MM-DD)",
+              "type": "Mandatory",
+              "description": "Date of sowing, e.g. 2026-01-15 - only with the Add Crop / DOS step"
+            }
+          ]
+        }
+      ]
+    },
+    "outputConfig": {
+      "isDynamicUI": true,
+      "uiMapping": [
+        {
+          "colName": "Farmer Name",
+          "value": "Farmer Name",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Farmer Code",
+          "value": "Farmer Code",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Farmer ID",
+          "value": "Farmer ID",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Asset Name",
+          "value": "Asset Name",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Asset ID",
+          "value": "Asset ID",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "CA ID",
+          "value": "CA ID",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Audited Area",
+          "value": "Audited Area",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Farmer Status",
+          "value": "Farmer Status",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Asset Status",
+          "value": "Asset Status",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Validate Status",
+          "value": "Validate Status",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Area Audit Status",
+          "value": "Area Audit Status",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Crop/DOS Status",
+          "value": "Crop/DOS Status",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Status",
+          "value": "Status",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "Response",
+          "value": "Response",
+          "logic": "Mapped from script output"
+        }
+      ]
+    },
+    "optionalSteps": [
+      {
+        "key": "areaAudit",
+        "label": "Area Audit",
+        "statusColumn": "Area Audit Status",
+        "columns": [
+          "Coordinates"
+        ],
+        "description": "Audits each new CA with the boundary from the Coordinates column."
+      },
+      {
+        "key": "cropDos",
+        "label": "Add Crop / DOS",
+        "statusColumn": "Crop/DOS Status",
+        "columns": [
+          "Variety ID",
+          "Date of Sowing (YYYY-MM-DD)"
+        ],
+        "description": "Sets the variety and the date of sowing on each new CA."
+      }
+    ]
   }
 ]

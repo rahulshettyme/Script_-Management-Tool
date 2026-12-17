@@ -29,6 +29,12 @@ For every change implemented in this codebase, the developer/agent MUST provide 
   `runner_bridge.py` for it.
 - **Roles:** only `meta-admin` is admin; any other role or no role is a normal (CS) user. Apply the same rule to
   every operation, the team dropdown and Execution History (`QAOpsOperations.isAdmin()`).
+- **Recorded exception - tenant script groups (user-instructed, 2026-12-17):** the user asked for a *script*
+  (not a feature) to be offered as a group of per-tenant files, with a **Tenant** dropdown on the bulk data
+  page. Implemented additively behind the registry key `tenantConfig`: a script without that key shows no
+  dropdown and executes exactly as before. New tenants are a payload change + a new script file + one
+  `tenantConfig.variants` entry - never a change to `script.js`. See `SOP/DEFORESTATION_DATA_CREATION_SOP.md`.
+  This exception covers script groups only; every other new capability still goes to the Operation dropdown.
 - **Deployment:** `operations/` is synced by `sync_push.bat` (`sync_links.py` `FOLDERS`) and `publish_release.py`
   (`INCLUDE_PATHS`). Any new deployable folder/root file must be added to both lists and checked against both
   `.gitignore` files. Document the operation in `SOP/` (see `SOP/TRANSLATION_SOP.md`).

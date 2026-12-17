@@ -779,6 +779,31 @@
                     </div>
                 </div>
 
+                <!-- Tenant selector for script GROUPS (registry entry with "tenantConfig").
+                     Hidden for every other script, so the normal flow is unchanged.
+                     Each tenant is its own script file; only payload attributes differ.
+                     See SOP/DEFORESTATION_DATA_CREATION_SOP.md -->
+                <div class="form-group hidden" id="tenant-variant-group">
+                    <label for="tenant-variant-select" id="tenant-variant-label">Tenant *</label>
+                    <select id="tenant-variant-select" class="material-input"></select>
+                    <p id="tenant-variant-hint"
+                        style="margin: 0.35rem 0 0 0; color: #666; font-size: 0.75rem;"></p>
+                </div>
+
+                <!-- Optional steps for scripts that declare "optionalSteps" in the registry.
+                     Unticked by default: an unticked step is not run, its columns are left out
+                     of the downloaded template and are not required on import. -->
+                <div class="form-group hidden" id="optional-steps-group">
+                    <label id="optional-steps-label">Optional steps</label>
+                    <div id="optional-steps-list"
+                        style="padding: 0.5rem 0.65rem; border: 1px solid #d6e0f0; border-radius: 4px; background: #f8fafc;">
+                    </div>
+                    <p id="optional-steps-hint"
+                        style="margin: 0.35rem 0 0 0; color: #666; font-size: 0.75rem;">
+                        Not selected = not run (reported as Skipped), and its columns are left out of the template.
+                    </p>
+                </div>
+
                 <!-- Script Description (New) -->
                 <div id="script-description-container" class="hidden"
                     style="margin-bottom: 1rem; padding: 0.75rem; background: #e3f2fd; border-left: 4px solid #2196f3; border-radius: 4px;">

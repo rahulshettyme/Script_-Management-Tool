@@ -47,12 +47,18 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 - **Operation** dropdown above the workbench: Script Execution (default) | other operations (TRANSLATION_SOP.md).
   Script Execution is this flow, unchanged.
 - **Script list** from `/api/scripts/custom` (registry minus system files); `Unassigned` team never listed.
+- **Script groups**: a registry entry with `tenantConfig` owns one script FILE per tenant and shows a **Tenant**
+  dropdown under Select Script; Execute runs `tenantScriptFilename() || template.filename`. One with
+  `optionalSteps` shows tick boxes (never ticked by default); unticked steps drop their columns from the
+  template/validation and go out as `envConfig.optionalSteps` (ticked keys only). Scripts declaring neither
+  show nothing and keep their single filename and full column set. See DEFORESTATION_DATA_CREATION_SOP.md.
 - **Selection**: `handleScriptSelection` shows description, boundary config (Generate Coordinates / Area Audit V2),
   Additional Attributes (if allowed), target location (if geofencing), V2 config, batch-size rules
   (max 100 or 10000 with allowLargeBatch; hidden when multithreaded), then `MasterFlow.refresh()`.
 - **Upload**: first sheet only; `.json/.geojson` → single row `{GeoJSON_Data}`; `validateTemplate` checks
   required columns (trimmed, case-insensitive).
-- **envConfig sent**: environment, tenant, apiurl, apiBaseUrl, google_api_key (""), boundary{minLat,maxLat,
+- **envConfig sent**: environment, tenant, apiurl, apiBaseUrl, google_api_key (""), optionalSteps (only for a
+  script declaring `optionalSteps`), boundary{minLat,maxLat,
   minLong,maxLong,locationName}, targetLocation, area_size/area_unit (only when V2 config visible),
   allowAdditionalAttributes, additionalAttributes[], batchSize.
 - **Routing**: `LEGACY_SCRIPTS = ['Area_Audit','Area Audit','Area_Audit.py']` (substring match) → legacy fetch
@@ -108,6 +114,13 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 | E12 | Consent threshold uses full file row count (`> 10`), not rows after Start Row. |
 
 ## 7. Change log (tool changes affecting execution)
+- 2026-12-17 - Tenant script groups: `script.js` reads the new registry key `tenantConfig`, fills the
+  `#tenant-variant-group` dropdown in `createbulkdata.html` and sends the picked tenant's filename to
+  `/api/scripts/execute`. Opt-in by that key; every existing registry entry lacks it, so selection and
+  execution are unchanged for all 41 existing scripts. First group: `Deforestation Data Creation`
+  (QA + CS, tenant `Default`), with `Area Audit` / `Add Crop / DOS` as unticked-by-default optional steps
+  (`optionalSteps`). Tests: `Internal Tests/js/tenant_script_groups.test.js`,
+  `Internal Tests/python/test_deforestation_data_creation.py`. See DEFORESTATION_DATA_CREATION_SOP.md.
 - 2026-12-04 - Roles: `applyRoleBasedDropdown` → only `meta-admin` sees QA Team (was: all but csm/product);
   QA option hidden by default; `/api/audit/history` → non-admin sees `cs_team` only (was: only `meta-csm`).
   Operations dropdown added (default Script Execution). Execution path untouched. See TRANSLATION_SOP.md.

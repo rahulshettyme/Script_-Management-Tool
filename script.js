@@ -246,6 +246,17 @@ const elements = {
     scriptSearchClear: document.getElementById('script-search-clear'),
     scriptList: document.getElementById('script-list'),
 
+    // Tenant selector - only for script groups (registry "tenantConfig")
+    tenantVariantGroup: document.getElementById('tenant-variant-group'),
+    tenantVariantSelect: document.getElementById('tenant-variant-select'),
+    tenantVariantLabel: document.getElementById('tenant-variant-label'),
+    tenantVariantHint: document.getElementById('tenant-variant-hint'),
+
+    // Optional steps - only for scripts declaring registry "optionalSteps"
+    optionalStepsGroup: document.getElementById('optional-steps-group'),
+    optionalStepsList: document.getElementById('optional-steps-list'),
+    optionalStepsLabel: document.getElementById('optional-steps-label'),
+
     templateInfo: document.getElementById('template-info'),
     templateTypeName: document.getElementById('template-type-name'),
     templateColumns: document.getElementById('template-columns'),
@@ -388,6 +399,10 @@ async function loadCustomScripts() {
                 allowLargeBatch: script.allowLargeBatch,
                 enableGeofencing: script.enableGeofencing,
                 outputConfig: script.outputConfig, // Pass outputConfig
+                // Script group (one file per tenant); undefined for every normal script
+                tenantConfig: script.tenantConfig,
+                // User-selectable steps; undefined for every normal script
+                optionalSteps: script.optionalSteps,
                 // Declared input/output columns - used by _getOrderedSheet so declared
                 // Status/Response/Name/Code columns are kept in the Excel export
                 inputColumns: scriptCols,
@@ -588,6 +603,8 @@ function handleTeamSelection(team) {
         elements.exportBtn.disabled = true;
         elements.importBtn.disabled = true;
         selectedDataType = null;
+        hideTenantVariants();
+        hideOptionalSteps();
         if (window.MasterFlow) window.MasterFlow.refresh();
     } catch (err) {
         console.error('[handleTeamSelection] Error:', err);
@@ -659,6 +676,188 @@ if (elements.enableAdditionalAttributes) {
     });
 }
 
+// =============================================
+// SCRIPT GROUPS: TENANTS AND OPTIONAL STEPS
+// Two registry keys, both opt-in. A script declaring neither is untouched:
+//   "tenantConfig"  - one script FILE per tenant, same flow and same steps,
+//                     only the payload attributes differ. The tenant picked
+//                     here decides which file /api/scripts/execute runs.
+//   "optionalSteps" - steps the user ticks. NEVER ticked by default: an
+//                     unticked step is not run (the script reports Skipped),
+//                     its columns are left out of the downloaded template and
+//                     are not required on import.
+// See SOP/DEFORESTATION_DATA_CREATION_SOP.md
+// =============================================
+let selectedTenantVariant = null;
+let selectedOptionalSteps = [];
+
+function _tenantVariantColumns(cols) {
+    return (cols || []).map(c => ({
+        header: c.name,
+        key: String(c.name || '').toLowerCase().replace(/ /g, '_'),
+        required: c.type === 'Mandatory',
+        description: c.description
+    }));
+}
+
+function getTenantVariants(template) {
+    const config = template && template.tenantConfig;
+    const variants = (config && Array.isArray(config.variants))
+        ? config.variants.filter(v => v && v.filename)
+        : [];
+    return variants.length ? variants : null;
+}
+
+function getOptionalSteps(template) {
+    const steps = (template && Array.isArray(template.optionalSteps))
+        ? template.optionalSteps.filter(s => s && s.key)
+        : [];
+    return steps.length ? steps : null;
+}
+
+// The columns the page works with = the active tenant's columns MINUS the
+// columns of every step that is not ticked. Drives the template download,
+// the template info panel and the upload validation.
+function resolveScriptColumns(template) {
+    if (!template) return;
+    if (!template.__allColumns) {
+        template.__allColumns = template.columns || [];
+        template.__allOutputColumns = template.outputColumns;
+    }
+    const all = template.__tenantColumns || template.__allColumns;
+
+    const dropped = new Set();
+    (getOptionalSteps(template) || []).forEach(step => {
+        if (selectedOptionalSteps.indexOf(step.key) === -1) {
+            (step.columns || []).forEach(c => dropped.add(c));
+        }
+    });
+
+    template.columns = dropped.size ? all.filter(c => !dropped.has(c.header)) : all.slice();
+    template.inputColumns = template.columns;
+    if (elements.templateColumns && elements.templateInfo && !elements.templateInfo.classList.contains('hidden')) {
+        elements.templateColumns.innerHTML = template.columns
+            .map(col => `<li><strong>${col.header}</strong>${col.required ? ' (required)' : ''}</li>`)
+            .join('');
+    }
+}
+
+// ---- tenants ----------------------------------------------------------
+function hideTenantVariants() {
+    selectedTenantVariant = null;
+    if (elements.tenantVariantGroup) elements.tenantVariantGroup.classList.add('hidden');
+    if (elements.tenantVariantSelect) elements.tenantVariantSelect.innerHTML = '';
+    if (elements.tenantVariantHint) elements.tenantVariantHint.textContent = '';
+}
+
+function applyTenantVariant(template, variant) {
+    selectedTenantVariant = variant || null;
+    if (!template || !variant) return;
+
+    if (!template.__allColumns) {
+        template.__allColumns = template.columns || [];
+        template.__allOutputColumns = template.outputColumns;
+    }
+    // A tenant may declare its own columns; otherwise the group's columns stand.
+    template.__tenantColumns = variant.columns ? _tenantVariantColumns(variant.columns) : template.__allColumns;
+    template.outputColumns = variant.outputColumns || template.__allOutputColumns;
+    resolveScriptColumns(template);
+
+    if (elements.tenantVariantHint) elements.tenantVariantHint.textContent = variant.description || '';
+    console.log(`[Tenant] ${variant.tenant || variant.filename} -> ${variant.filename}`);
+}
+
+function setupTenantVariants(template) {
+    hideTenantVariants();
+    const variants = getTenantVariants(template);
+    if (!variants || !elements.tenantVariantSelect || !elements.tenantVariantGroup) return;
+
+    const config = template.tenantConfig || {};
+    if (elements.tenantVariantLabel) {
+        elements.tenantVariantLabel.textContent = `${config.label || 'Tenant'} *`;
+    }
+
+    elements.tenantVariantSelect.innerHTML = '';
+    variants.forEach(v => {
+        const option = document.createElement('option');
+        option.value = v.tenant || v.filename;
+        option.textContent = v.tenant || v.filename;
+        elements.tenantVariantSelect.appendChild(option);
+    });
+
+    const wanted = config.default || (variants[0].tenant || variants[0].filename);
+    const chosen = variants.find(v => (v.tenant || v.filename) === wanted) || variants[0];
+    elements.tenantVariantSelect.value = chosen.tenant || chosen.filename;
+    elements.tenantVariantGroup.classList.remove('hidden');
+    applyTenantVariant(template, chosen);
+}
+
+function tenantScriptFilename() {
+    return (selectedTenantVariant && selectedTenantVariant.filename) || null;
+}
+
+if (elements.tenantVariantSelect) {
+    elements.tenantVariantSelect.addEventListener('change', (e) => {
+        const template = TEMPLATES[selectedDataType];
+        const variants = getTenantVariants(template);
+        if (!variants) return;
+        const chosen = variants.find(v => (v.tenant || v.filename) === e.target.value);
+        if (chosen) applyTenantVariant(template, chosen);
+    });
+}
+
+// ---- optional steps ---------------------------------------------------
+function hideOptionalSteps() {
+    selectedOptionalSteps = [];
+    if (elements.optionalStepsGroup) elements.optionalStepsGroup.classList.add('hidden');
+    if (elements.optionalStepsList) elements.optionalStepsList.innerHTML = '';
+}
+
+function toggleOptionalStep(key, on) {
+    selectedOptionalSteps = selectedOptionalSteps.filter(k => k !== key);
+    if (on) selectedOptionalSteps.push(key);
+    resolveScriptColumns(TEMPLATES[selectedDataType]);
+    console.log(`[Steps] selected: ${selectedOptionalSteps.join(', ') || 'none'}`);
+}
+
+function setupOptionalSteps(template) {
+    hideOptionalSteps();   // always starts unticked
+    const steps = getOptionalSteps(template);
+    if (!steps || !elements.optionalStepsList || !elements.optionalStepsGroup) {
+        resolveScriptColumns(template);
+        return;
+    }
+
+    steps.forEach(step => {
+        const row = document.createElement('div');
+        row.style.margin = '0.2rem 0';
+
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.id = `optional-step-${step.key}`;
+        box.checked = false;
+        box.addEventListener('change', () => toggleOptionalStep(step.key, box.checked));
+
+        const label = document.createElement('label');
+        label.htmlFor = box.id;
+        label.style.fontSize = '0.8rem';
+        label.style.marginLeft = '0.4rem';
+        const adds = (step.columns || []).join(', ');
+        label.textContent = `${step.label || step.key}${adds ? ` (adds: ${adds})` : ''}`;
+
+        row.appendChild(box);
+        row.appendChild(label);
+        elements.optionalStepsList.appendChild(row);
+    });
+
+    elements.optionalStepsGroup.classList.remove('hidden');
+    resolveScriptColumns(template);
+}
+
+function optionalStepsForRun(template) {
+    return getOptionalSteps(template) ? selectedOptionalSteps.slice() : null;
+}
+
 async function handleScriptSelection(value) {
     resetState(true);
     if (elements.executeBtn) elements.executeBtn.disabled = true;
@@ -676,6 +875,12 @@ async function handleScriptSelection(value) {
     } catch (e) { console.warn("Live Sync failed, falling back to registry.", e); }
 
     const template = TEMPLATES[selectedDataType];
+
+    // Script groups (e.g. Deforestation Data Creation): optional steps first
+    // (always unticked), then the Tenant list. No-op for every script that
+    // declares neither "optionalSteps" nor "tenantConfig".
+    setupOptionalSteps(template);
+    setupTenantVariants(template);
 
     // Show Description
     if (template && template.description) {
@@ -2096,8 +2301,15 @@ if (elements.executeBtn) {
                     batchSize: batchSize
                 };
 
+                // Steps the user ticked (only for scripts declaring "optionalSteps");
+                // an unticked step is reported as Skipped and its columns are not required.
+                const stepsForRun = optionalStepsForRun(template);
+                if (stepsForRun) config.optionalSteps = stepsForRun;
+
                 try {
-                    const scriptFilename = template.filename || selectedDataType;
+                    // Script groups run the file of the tenant picked above; every
+                    // other script keeps its single registry filename.
+                    const scriptFilename = tenantScriptFilename() || template.filename || selectedDataType;
 
                     // [V2 ROUTING]
                     const LEGACY_SCRIPTS = ['Area_Audit', 'Area Audit', 'Area_Audit.py'];

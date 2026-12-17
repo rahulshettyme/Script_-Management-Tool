@@ -12,6 +12,7 @@ only its `INCLUDE_PATHS` whitelist. Never move these files into one of those syn
 | [SCRIPT_EXECUTION_SOP.md](SCRIPT_EXECUTION_SOP.md) | Bulk data page → `/api/scripts/execute` → `runner_bridge.py` → results/export/audit |
 | [QA_DATA_SETUP_MASTER_SOP.md](QA_DATA_SETUP_MASTER_SOP.md) | The QA Data Setup (Master) flow: step copies, phases, pickers, counter rule |
 | [AREA_AUDIT_EDIT_CA_COMBINED_SOP.md](AREA_AUDIT_EDIT_CA_COMBINED_SOP.md) | Area Audit + Edit CA (Combined) script: export input, skip rules, output |
+| [DEFORESTATION_DATA_CREATION_SOP.md](DEFORESTATION_DATA_CREATION_SOP.md) | Tenant script groups: Deforestation Data Creation, the Tenant dropdown, how to add a tenant |
 | [TRANSLATION_SOP.md](TRANSLATION_SOP.md) | Operations dropdown (rule for new features), roles, Translation operation + its execution history |
 | [TRANSLATION_SPEC.md](TRANSLATION_SPEC.md) | Original TechOps Translation spec + verbatim source (replica reference, test-enforced) |
 
