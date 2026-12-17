@@ -373,7 +373,7 @@ def _call_claude(api_key, prompt):
         import anthropic
     except ImportError:
         return False, None, ("The 'anthropic' package is not installed. "
-                             "Run: pip install -r requirements.txt")
+                             "Run: pip install -r requirements-dev.txt")
 
     try:
         # 2 attempts x 120s = 240s worst case, under the 300s cap the backend enforces.

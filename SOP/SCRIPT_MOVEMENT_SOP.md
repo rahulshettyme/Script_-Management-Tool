@@ -57,6 +57,13 @@ or is `Both` (missing team defaults to QA). **`Unassigned` = hidden.**
   `robocopy /MIR` for `backend`, `System`, `Converted Scripts`, `components`, `operations` (excluding `*.log *.txt *.bak
   secrets.json audittrail*.json`, `__pycache__ .git .vscode`), and copies root files `Manager/runner_bridge.py`,
   `createbulkdata.html`, `script.js`, `style.css`, `package.json`, `requirements.txt`, `logo.png`.
+  **`requirements.txt` is the SERVER's install list** - `package.json`'s `postinstall` runs
+  `pip install -r requirements.txt` there. Put a package in it only if SCRIPT EXECUTION needs it.
+  A package used only to GENERATE scripts goes in `requirements-dev.txt`, which is not in `FILES`
+  and is ignored by the deployment `.gitignore` (`*.txt` except `requirements.txt`), so it never
+  reaches the server - generation does not run there, since only `Manager/runner_bridge.py` is
+  synced out of `Manager/`. The local `.gitignore` whitelists `!requirements-dev.txt` so it is
+  still tracked here.
   Target: `..\Cropin Cloud Github\QA-Ops_Workbench`.
 - **`sync_pull.bat` (`--back`)** mirrors the deploy repo **over local with deletion** - local-only files in
   the five folders are removed. Commit/back up local work first.

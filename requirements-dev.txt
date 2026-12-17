@@ -1,0 +1,5 @@
+# Script GENERATION only - developer/meta-admin machines, never the server.
+# Install alongside the runtime set:  pip install -r requirements-dev.txt
+# Needed by Manager/script_generator.py when the AI Source dropdown is set to
+# "Claude API". The other providers (Gemini, Claude CLI) need no package.
+anthropic

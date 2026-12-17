@@ -1,7 +1,12 @@
+# Runtime dependencies - installed on the server by package.json's
+# "postinstall": "pip install -r requirements.txt".
+# Keep this list to what SCRIPT EXECUTION needs. Anything used only to GENERATE
+# scripts belongs in requirements-dev.txt, which is never synced to the server
+# (script generation does not run there: sync_links.py copies only
+# Manager/runner_bridge.py out of Manager/).
 pandas
 requests
 openpyxl
 tqdm
 geopandas
 shapely
-anthropic

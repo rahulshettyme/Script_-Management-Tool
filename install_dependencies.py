@@ -24,6 +24,19 @@ def install_dependencies():
         print(f"❌ Failed to install dependencies. Error: {e}")
         sys.exit(1)
 
+    # 2b. Generation-only packages, if this is a developer machine.
+    #     requirements-dev.txt is never synced to the server: script generation
+    #     does not run there, so the server installs the runtime set only.
+    dev_file = Path("requirements-dev.txt")
+    if dev_file.exists():
+        print("Found requirements-dev.txt (script generation). Installing...")
+        try:
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-r", "requirements-dev.txt"])
+            print("✅ Generation dependencies installed.")
+        except subprocess.CalledProcessError as e:
+            # Not fatal: the tool runs and executes scripts without these.
+            print(f"⚠️  Could not install generation dependencies: {e}")
+
     # 3. Setup Project Directories
     print("\n📂 Verifying Project Directories...")
     

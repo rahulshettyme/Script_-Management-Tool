@@ -63,6 +63,7 @@ publish_release.py
 *.log
 *.txt
 !requirements.txt
+!requirements-dev.txt
 *.bak
 *.pyc
 __pycache__/
