@@ -73,8 +73,20 @@ Properties of the flow, same for every tenant:
 - Step 5 carries `usableAreaCount` / `declaredAreaCount` / `auditedAreaCount` / `caLinkFarmers`
   forward on the CA PUT, so the audit written in step 4 is **not** erased (the bug that wiped
   CA 4248052 in the PR combined flow).
-- Rows repeating the same `Farmer Code` create that farmer once (within the batch) and hang every
-  asset of those rows off it.
+- **One farmer, many assets - two ways to write it in the sheet, both giving ONE farmer:**
+  1. *Repeat the farmer.* Rows repeating the same value in the tenant's `FARMER_KEY_COLUMNS`
+     (`Farmer Code` on Default, `Farmer Name` on `batmx`) create that farmer once and hang every
+     asset of those rows off it.
+  2. *Leave the farmer columns empty.* A row whose farmer columns are **all** empty is a
+     CONTINUATION of the row above it - another asset for that same farmer. The flow copies the
+     farmer values down before validating (`carry_farmer_details_down`), so the row is not failed
+     for missing mandatory farmer columns and ends up with the same farmer key, hence the same
+     farmer id. This is the form the sheet takes when it is exported from asset data: farmer
+     details on the first row of each farmer, asset details on every row.
+
+  A row with only SOME farmer columns filled is **not** a continuation - it is an ordinary row, and
+  a missing mandatory column is still reported, as always. A continuation row with nothing above it
+  (the first row of the sheet) fails with its missing mandatory columns, as it should.
 
 ## 2. Input and output
 
@@ -149,6 +161,11 @@ SHEET_COLUMNS          [{"name", "mandatory"}] farmer+asset columns, in sheet or
                        mandatory False = a blank cell does NOT fail the row; the
                        attribute is sent empty instead.
 FARMER_KEY_COLUMNS     rows sharing these values share one farmer
+FARMER_COLUMNS         every farmer column, in sheet order. A row with ALL of
+                       them empty continues the farmer of the row above; these
+                       are the values carried down. Must contain
+                       FARMER_KEY_COLUMNS, and every name must be in
+                       SHEET_COLUMNS (a group-rule test checks both).
 AREA_AUDIT_EXTRAS      extra attributes for step 4's payload
 CROPPABLE_AREA_EXTRAS  extra attributes for step 5's payload
 tenant_problems(row)              value checks for this tenant's columns
@@ -225,7 +242,8 @@ address component the geocoder did not return; the row still runs. There is no d
    for that tenant).
 2. **Change only the TENANT PAYLOAD CONFIG block** - the items listed in §3b: `TENANT`, the
    `COLUMN_*` names, `SHEET_COLUMNS` (with `mandatory: False` for every "NM" column),
-   `FARMER_KEY_COLUMNS`, `tenant_problems`, `build_farmer_payload`, `build_asset_payload`, and the
+   `FARMER_KEY_COLUMNS`, `FARMER_COLUMNS`, `tenant_problems`, `build_farmer_payload`,
+   `build_asset_payload`, and the
    two optional-step extras dicts. `build_farmer_payload` **must** set `farmerCode` - use the
    farmer name when the tenant has no column for it. Everything from the `COMMON FLOW` marker down must stay
    byte-identical - the optional-step machinery (`OPTIONAL_STEPS`, `enabled_steps`,
@@ -236,7 +254,11 @@ address component the geocoder did not return; the row still runs. There is no d
    `tenantConfig.variants` of the `Deforestation Data Creation` entry in
    `System/scripts_registry.json`. `columns` is needed whenever that tenant's sheet differs from the
    group's (it did for `batmx`); its names must match the script's `INPUT_COLUMNS`, and the
-   optional-step columns must be among them.
+   optional-step columns must be among them. Also give the variant
+   `"groupByColumn": "<its FARMER_KEY_COLUMNS[0]>"` - that is what keeps one farmer's rows in a
+   single batch, so a continuation row is never split away from the row it continues (the group
+   entry already carries `"groupByFillDown": true`, which tells the page a blank key means "same as
+   the row above").
 4. **Test**: `python "Internal Tests/run_regression.py"` (the JS test checks every registered
    variant's file exists; the Python test runs the Default flow end to end offline).
 5. **Deploy**: `sync_push.bat` - `Converted Scripts/` and `System/` are already synced, and
@@ -250,7 +272,8 @@ give two tenants the same file.
 | Test | Covers |
 |---|---|
 | `Internal Tests/python/test_deforestation_data_creation.py` (27 cases) | the real Default script with its HTTP session stubbed: all five payloads, area-count carry-forward, mandatory-column guard, bad coordinates/date, farmer de-duplication, failure cascade, cached lookups, no geocoding call, the tenant payload hook, `run()` without a base URL, result order, registry/script column agreement, and the optional steps: off by default, a sheet without those columns still running, mandatory columns per selection, each step alone, `enabled_steps()` parsing |
-| `Internal Tests/python/test_deforestation_batmx.py` (11 cases) | the `batmx` variant: its farmer/asset payload keys, the address mapping (district -> `administrativeAreaLevel2`, village -> `locality`), `declaredArea.unit`, a blank or absent non-mandatory column sent empty without failing the row, a blank mandatory one still failing before any API call, the farmer key being the name, optional steps, registry agreement, and the COMMON FLOW section being byte-identical to Default's |
+| `Internal Tests/js/group_by_fill_down.test.js` (14 checks) | batching: a farmer's rows stay in one batch when the farmer columns are blank, a farmer with more rows than the batch size is not split, the order (farmer row first) is kept, no row is lost, and a script WITHOUT `groupByFillDown` batches exactly as before |
+| `Internal Tests/python/test_deforestation_batmx.py` (16 cases) | the `batmx` variant: its farmer/asset payload keys, the address mapping (district -> `administrativeAreaLevel2`, village -> `locality`), `declaredArea.unit`, a blank or absent non-mandatory column sent empty without failing the row, a blank mandatory one still failing before any API call, the farmer key being the name, optional steps, registry agreement, and the COMMON FLOW section being byte-identical to Default's |
 | `Internal Tests/python/test_deforestation_group_rules.py` (7 cases) | rules over EVERY registered variant, so a new tenant is checked automatically: file exists and `TENANT` matches the registry, the farmer payload always carries a non-empty `farmerCode` (= the farmer name when there is no column), the COMMON FLOW section identical to Default's, no `Tenant` output column, registry columns/mandatory columns/optional steps matching the script |
 | `Internal Tests/js/tenant_script_groups.test.js` (63 checks) | the real `script.js` block: group registered for both teams, every registered variant's file exists, dropdown fill + default, switching tenant switches the script file and the tenant's columns, switching back restores the group's, switching to `batmx` switches the script file and brings in its own columns (and their mandatory flags), a normal script shows no dropdown and keeps its registry filename, plus the tick boxes: unticked by default, columns added/removed as they are ticked, reset on re-selection, and no `optionalSteps` key for a normal script |
 
@@ -264,12 +287,20 @@ give two tenants the same file.
 | D4 | Tenant columns and step filtering are applied to the shared template object and rebuilt from `__allColumns` each time; a hard page reload always starts from the registry's columns. |
 | D7 | The asset API **ignores a unit on `declaredArea`** (verified on QA7 with `unit`, `unitName` and `unitSymbol`: the stored value is always `{"count": N}`). The count is read in the COMPANY's area unit, so no variant sends a unit and no variant asks for one in the sheet. Whoever fills the sheet must enter the area already in the company's area unit. |
 | D8 | **Date of Sowing comes out of Excel as a serial number.** The page reads the workbook raw, so a date cell the user typed as `2026-12-01` and Excel reformatted to `01-12-26` reaches the script as `46357`. `parse_sowing_date` accepts the serial, a real date object, ISO text and day-first text (`01-12-2026`, `01-12-26`); day-first is tried before month-first, so `03-04-2026` is 3 April. |
+| D11 | A continuation row (farmer columns empty) only works if it is in the SAME batch as the row it continues - the script sees one batch at a time. That is what the variant's `groupByColumn` + the group's `groupByFillDown` do: the page carries a blank grouping key down and never splits a group across batches, even when the group is larger than the batch size. Remove either and continuation rows start failing with "Farmer Name is missing" as soon as a farmer's rows straddle a batch boundary. |
 | D10 | **`assignedTo` takes the id and nothing else.** The farmer API stores whatever `name` is sent alongside it rather than resolving the user, so sending a name puts a wrong one on the record. |
 | D9 | **The variety is given by id, not by name.** There is no lookup against `/crops/details/filter` any more: `Variety ID` goes straight onto the CA as `varietyId`, and a non-numeric value fails the row before any API call. |
 | D6 | Tick boxes reset to unticked whenever a script is selected. If a user downloads a template with Area Audit ticked, switches script and comes back, they must tick it again before running - otherwise the audit column in their sheet is simply ignored and the step reports `Skipped`. |
 | D5 | `Share/QA_Data_Setup_Standalone.py` is the same flow as a stand-alone CLI file for sharing outside the tool. It is NOT loaded by this script and does not follow its changes. |
 
 ## 8. Change log
+
+- 2026-12-18 - A row whose farmer columns are all empty now continues the farmer of the row above
+  it (another asset for the same farmer), matching sheets exported from asset data. Added
+  `FARMER_COLUMNS` to the tenant block and `carry_farmer_details_down` to the common flow; the page
+  keeps a farmer's rows in one batch through the variant's `groupByColumn` and the new opt-in
+  registry key `groupByFillDown` (caveat D11). Applies to every tenant in the group, present and
+  future. Opt-in: no other script in the registry sets `groupByFillDown`, so none of them change.
 
 - 2026-12-17 - Two corrections after looking at a created record in the app: **Village** now goes to
   `address.sublocalityLevel2`, not `address.locality` - the app labels `locality` **City**, so every

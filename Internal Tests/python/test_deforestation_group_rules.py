@@ -129,6 +129,30 @@ class GroupRuleTests(unittest.TestCase):
                           % variant['tenant'])
             self.assertIsInstance(payload['data'], dict, variant['tenant'])
 
+    def test_every_variant_can_continue_a_farmer_on_the_next_rows(self):
+        """A row with ALL farmer columns empty is another asset for the farmer
+        above it. Every variant must declare FARMER_COLUMNS (what gets carried
+        down), it must contain the farmer key columns, and the registry must
+        group rows by that tenant's key column with fill-down on, so a farmer's
+        rows are never split across batches."""
+        group = ENTRY
+        self.assertIs(group.get('groupByFillDown'), True,
+                      'the group must ask the page to carry a blank key down')
+        for variant in VARIANTS:
+            module = load(variant['filename'])
+            tenant = variant['tenant']
+            self.assertTrue(getattr(module, 'FARMER_COLUMNS', None),
+                            '%s: no FARMER_COLUMNS declared' % tenant)
+            for key_column in module.FARMER_KEY_COLUMNS:
+                self.assertIn(key_column, module.FARMER_COLUMNS, tenant)
+            sheet = [c['name'] for c in module.SHEET_COLUMNS]
+            for column in module.FARMER_COLUMNS:
+                self.assertIn(column, sheet,
+                              '%s: FARMER_COLUMNS names a column the sheet does not have' % tenant)
+            self.assertEqual(variant.get('groupByColumn'), module.FARMER_KEY_COLUMNS[0],
+                             '%s: the registry groups by a different column than the script keys on'
+                             % tenant)
+
     def test_asset_payload_never_sends_a_declared_area_unit(self):
         """The asset API drops any unit on declaredArea (unit, unitName and
         unitSymbol were all verified on QA7) and reads the count in the

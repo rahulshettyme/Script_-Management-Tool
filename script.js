@@ -395,6 +395,7 @@ async function loadCustomScripts() {
                 additionalAttributes: script.additionalAttributes || [],
                 isMultithreaded: script.isMultithreaded,
                 groupByColumn: script.groupByColumn,
+                groupByFillDown: script.groupByFillDown,
                 batchSize: script.batchSize,
                 allowLargeBatch: script.allowLargeBatch,
                 enableGeofencing: script.enableGeofencing,
@@ -757,10 +758,14 @@ function applyTenantVariant(template, variant) {
     if (!template.__allColumns) {
         template.__allColumns = template.columns || [];
         template.__allOutputColumns = template.outputColumns;
+        template.__allGroupByColumn = template.groupByColumn;
     }
     // A tenant may declare its own columns; otherwise the group's columns stand.
     template.__tenantColumns = variant.columns ? _tenantVariantColumns(variant.columns) : template.__allColumns;
     template.outputColumns = variant.outputColumns || template.__allOutputColumns;
+    // Each tenant keys its farmer differently (farmer code, farmer name, ...), so
+    // the column rows are grouped by is the tenant's, when it declares one.
+    template.groupByColumn = variant.groupByColumn || template.__allGroupByColumn;
     resolveScriptColumns(template);
 
     if (elements.tenantVariantHint) elements.tenantVariantHint.textContent = variant.description || '';
@@ -2411,10 +2416,25 @@ if (elements.executeBtn) {
                     if (groupByCol && groupByCol.trim()) {
                         console.log(`[Execute] Grouping by column: '${groupByCol}'`);
 
+                        // "groupByFillDown": a row with an EMPTY key belongs to the row
+                        // above it (e.g. a second asset for the same farmer, with the
+                        // farmer columns left blank). Without this, those rows all
+                        // collapse into one 'UNK' group and get split away from the row
+                        // they belong to. Opt-in: a script without the key keeps the old
+                        // behaviour exactly.
+                        const fillDown = template.groupByFillDown === true;
+                        let lastKey = null;
+
                         // Group rows efficiently
                         const groups = new Map();
                         rowsToProcess.forEach(row => {
-                            const key = row[groupByCol] || 'UNK';
+                            let key = row[groupByCol];
+                            const blank = key === undefined || key === null || String(key).trim() === '';
+                            if (fillDown) {
+                                if (blank) key = lastKey;
+                                else lastKey = key;
+                            }
+                            key = key || 'UNK';
                             if (!groups.has(key)) groups.set(key, []);
                             groups.get(key).push(row);
                         });

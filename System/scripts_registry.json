@@ -3133,7 +3133,7 @@
     "isMultithreaded": true,
     "batchSize": 5,
     "allowLargeBatch": false,
-    "groupByColumn": "",
+    "groupByColumn": "Farmer Code",
     "enableGeofencing": false,
     "allowAdditionalAttributes": false,
     "additionalAttributes": [],
@@ -3144,12 +3144,13 @@
         {
           "tenant": "Default",
           "filename": "Deforestation_Data_Creation_Default.py",
-          "description": "Standard payload - no tenant-specific attributes."
+          "description": "Standard payload - no tenant-specific attributes.",
+          "groupByColumn": "Farmer Code"
         },
         {
           "tenant": "batmx",
           "filename": "Deforestation_Data_Creation_batmx.py",
-          "description": "Farmer: name, assigned to, address (formatted, country, district, village). Asset: name, belongs to, declared area, address. No farmer code, phone, soil or irrigation type. District/Village are not mandatory - blank is sent empty.",
+          "description": "Farmer: name, assigned to, address (formatted, country, district, village). Asset: name, belongs to, declared area, address. No farmer code, phone, soil or irrigation type. District/Village are not mandatory - blank is sent empty. Leave EVERY farmer column blank to add another asset to the farmer of the row above.",
           "columns": [
             {
               "name": "Farmer Name",
@@ -3231,7 +3232,8 @@
               "type": "Mandatory",
               "description": "Date of sowing, e.g. 2026-01-15 - only with the Add Crop / DOS step"
             }
-          ]
+          ],
+          "groupByColumn": "Farmer Name"
         }
       ]
     },
@@ -3330,6 +3332,7 @@
         ],
         "description": "Sets the variety and the date of sowing on each new CA."
       }
-    ]
+    ],
+    "groupByFillDown": true
   }
 ]

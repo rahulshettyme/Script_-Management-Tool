@@ -129,6 +129,13 @@ SHEET_COLUMNS = [
 # Rows with the same value in these columns create ONE farmer and share it.
 FARMER_KEY_COLUMNS = [COLUMN_FARMER_CODE]
 
+# The farmer columns, in the order they appear in the sheet. A row whose farmer
+# columns are ALL empty is a CONTINUATION of the row above it: another asset for
+# the same farmer. The common flow copies these values down, so the farmer is
+# created once and every row of that farmer reuses its id.
+FARMER_COLUMNS = [COLUMN_FARMER_NAME, COLUMN_FARMER_CODE, COLUMN_PHONE,
+                  COLUMN_USER_ID, COLUMN_FARMER_ADDRESS]
+
 # Extra attributes this tenant adds to the optional steps' payloads.
 AREA_AUDIT_EXTRAS = {}
 CROPPABLE_AREA_EXTRAS = {}
@@ -873,6 +880,39 @@ def _ready(rows, previous_status, own_status):
     return todo
 
 
+def carry_farmer_details_down(rows):
+    """
+    A row whose farmer columns are ALL empty belongs to the farmer of the row
+    above it - another asset for the same farmer. Its farmer values are copied
+    down here, in sheet order, BEFORE validation, so:
+      * the row is not failed for missing mandatory farmer columns, and
+      * it ends up with the same farmer key as its parent row, so the farmer is
+        created ONCE and every row of that farmer reuses that id.
+
+    A row with SOME farmer columns filled is not a continuation: it is an
+    ordinary row and a missing mandatory column is still reported, as always.
+
+    Returns the number of rows that took their farmer from the row above.
+    Rows must arrive in sheet order; the page keeps a farmer's rows in one
+    batch (registry 'groupByColumn' + 'groupByFillDown') so a continuation row
+    is never split away from the row it belongs to.
+    """
+    carried = 0
+    previous = None
+    for row in rows:
+        if any(text(row.get(column)) for column in FARMER_COLUMNS):
+            previous = dict((column, row.get(column)) for column in FARMER_COLUMNS)
+            continue
+        if previous is None:
+            # Nothing above to copy: validation reports the missing columns.
+            continue
+        for column in FARMER_COLUMNS:
+            row[column] = previous[column]
+        row["_farmer_from_row_above"] = True
+        carried += 1
+    return carried
+
+
 def run_flow(client, rows, workers, steps=None):
     """
     Validates every row, then runs the steps, step by step.
@@ -887,6 +927,11 @@ def run_flow(client, rows, workers, steps=None):
     if skipped_steps:
         log("[STEPS] not selected (skipped): %s"
             % ', '.join(s["label"] for s in skipped_steps))
+
+    carried = carry_farmer_details_down(rows)
+    if carried:
+        log("[FARMER] %d row(s) take their farmer from the row above "
+            "(farmer columns left empty)" % carried)
 
     for row in rows:
         row["_messages"] = []

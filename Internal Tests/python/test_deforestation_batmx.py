@@ -173,6 +173,66 @@ class BatmxTenantTests(unittest.TestCase):
         self.assertEqual(out[0]['Farmer ID'], out[1]['Farmer ID'])
         self.assertEqual(self.session.count('POST', '/api/assets'), 2)
 
+    def test_a_row_with_empty_farmer_columns_belongs_to_the_row_above(self):
+        """The sheet carries asset details only; blank farmer columns mean
+        'same farmer as the row above', so the farmer is created once and its
+        id is reused."""
+        parent = batmx_row(**{'Farmer Name': 'BAT Farmer 9', 'Asset Name': 'BAT Asset 9'})
+        child = dict((c, '') for c in mod.FARMER_COLUMNS)
+        child.update({'Asset Name': 'BAT Asset 9-1', 'Declared Area': '2',
+                      'Asset Address': 'Hanakere', 'Asset Country': 'India',
+                      'Asset District': 'Mandya', 'Asset Village': 'Hanakere',
+                      'Project ID': '3370902'})
+        out = self.run_rows([parent, child])
+
+        self.assertEqual(self.session.count('POST', '/api/farmers'), 1,
+                         'the farmer must be created once, not once per asset')
+        self.assertEqual(self.session.count('POST', '/api/assets'), 2)
+        self.assertEqual(out[0]['Status'], 'Pass', out[0].get('Response'))
+        self.assertEqual(out[1]['Status'], 'Pass', out[1].get('Response'))
+        self.assertEqual(out[1]['Farmer ID'], out[0]['Farmer ID'])
+        self.assertEqual(out[1]['Farmer Name'], 'BAT Farmer 9')   # carried down
+
+    def test_several_assets_can_follow_one_farmer(self):
+        parent = batmx_row(**{'Farmer Name': 'BAT Farmer 10'})
+        def child(name):
+            row = dict((c, '') for c in mod.FARMER_COLUMNS)
+            row.update({'Asset Name': name, 'Declared Area': '1',
+                        'Asset Address': 'A', 'Asset Country': 'India',
+                        'Asset District': '', 'Asset Village': '', 'Project ID': '3370902'})
+            return row
+        out = self.run_rows([parent, child('A-1'), child('A-2'), child('A-3')])
+        self.assertEqual(self.session.count('POST', '/api/farmers'), 1)
+        self.assertEqual(self.session.count('POST', '/api/assets'), 4)
+        self.assertEqual(len(set(r['Farmer ID'] for r in out)), 1)
+
+    def test_a_partly_filled_farmer_block_is_not_a_continuation(self):
+        """Only a WHOLLY empty farmer block means 'same as above'. A row that
+        fills some farmer columns is an ordinary row, so a missing mandatory
+        column is still reported."""
+        parent = batmx_row()
+        half = batmx_row(**{'Farmer Name': 'BAT Farmer 11', 'Farmer Address': '',
+                            'Asset Name': 'BAT Asset 11'})
+        out = self.run_rows([parent, half])
+        self.assertEqual(out[1]['Status'], 'Fail')
+        self.assertIn('Farmer Address is missing', out[1]['Response'])
+
+    def test_empty_farmer_columns_with_no_row_above_still_fails(self):
+        orphan = dict((c, '') for c in mod.FARMER_COLUMNS)
+        orphan.update({'Asset Name': 'Orphan', 'Declared Area': '1', 'Asset Address': 'A',
+                       'Asset Country': 'India', 'Project ID': '3370902'})
+        out = self.run_rows([orphan])
+        self.assertEqual(self.session.calls, [], 'nothing is sent for an orphan row')
+        self.assertEqual(out[0]['Status'], 'Fail')
+        self.assertIn('Farmer Name is missing', out[0]['Response'])
+
+    def test_farmer_columns_cover_every_column_the_farmer_payload_reads(self):
+        self.assertEqual(mod.FARMER_COLUMNS,
+                         ['Farmer Name', 'AssignedTo User ID', 'Farmer Address',
+                          'Farmer Country', 'Farmer District', 'Farmer Village'])
+        for key_column in mod.FARMER_KEY_COLUMNS:
+            self.assertIn(key_column, mod.FARMER_COLUMNS)
+
     # -- 4. the shared flow is really shared -----------------------------
     def test_common_section_is_identical_to_the_default_variant(self):
         def common(path):
