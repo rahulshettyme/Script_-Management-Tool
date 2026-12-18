@@ -197,6 +197,8 @@ function resetState(keepLoginVisible = false) {
     if (elements.progressText) elements.progressText.textContent = '0 / 0';
     if (elements.passCount) elements.passCount.textContent = '0';
     if (elements.failCount) elements.failCount.textContent = '0';
+    if (elements.partialCount) elements.partialCount.textContent = '0';
+    if (elements.partialStat) elements.partialStat.classList.add('hidden');
     if (elements.resultsTbody) elements.resultsTbody.innerHTML = '';
 }
 
@@ -285,6 +287,8 @@ const elements = {
     progressBar: document.getElementById('progress-bar'),
     passCount: document.getElementById('pass-count'),
     failCount: document.getElementById('fail-count'),
+    partialCount: document.getElementById('partial-count'),
+    partialStat: document.getElementById('partial-stat'),
     executionTime: document.getElementById('execution-time'),
     downloadResultsBtn: document.getElementById('download-results-btn'),
     resultsTbody: document.getElementById('results-tbody'),
@@ -1205,6 +1209,8 @@ function renderExecutionResults() {
                     const statusEval = evaluateRowStatus(row, template);
                     if (statusEval.isPass) {
                         td.classList.add('status-pass');
+                    } else if (statusEval.isPartial) {
+                        td.classList.add('status-partial');
                     } else if (statusEval.isFail) {
                         td.classList.add('status-fail');
                     } else {
@@ -1754,6 +1760,8 @@ function startExecution(buttonText = '⏳ Processing...') {
     elements.progressBar.style.width = '0%';
     elements.passCount.textContent = '0';
     elements.failCount.textContent = '0';
+    if (elements.partialCount) elements.partialCount.textContent = '0';
+    if (elements.partialStat) elements.partialStat.classList.add('hidden');
     elements.executionTime.textContent = '0.0s';
     executionResults = [];
     lastRenderedIndex = 0; // Reset progressive rendering tracker
@@ -1769,11 +1777,15 @@ function startExecution(buttonText = '⏳ Processing...') {
 }
 
 // Update progress during execution
-function updateProgress(current, total, passCount, failCount) {
+function updateProgress(current, total, passCount, failCount, partialCount = 0) {
     elements.progressText.textContent = `${current} / ${total}`;
     elements.progressBar.style.width = `${(current / total) * 100}%`;
     elements.passCount.textContent = passCount;
     elements.failCount.textContent = failCount;
+    // Only scripts that report 'Partial' show the badge; for every other
+    // script it stays hidden and nothing about the summary changes.
+    if (elements.partialCount) elements.partialCount.textContent = partialCount;
+    if (elements.partialStat) elements.partialStat.classList.toggle('hidden', !partialCount);
 }
 
 // Complete execution - stops timer, shows download button, initializes filter
@@ -1828,7 +1840,12 @@ async function _recordAuditEntry(totalTimeMs) {
         const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
         const team = elements.dataNeededForSelect ? elements.dataNeededForSelect.value : '';
         const passCount = parseInt(elements.passCount?.textContent || '0', 10);
-        const failCount = parseInt(elements.failCount?.textContent || '0', 10);
+        // The audit record's failCount has always meant 'rows that did not fully
+        // pass', and pass + fail has always been every row. 'Partial' rows are
+        // counted in it for that reason, so the record keeps its old meaning for
+        // every script and the backend needs no change.
+        const partialCount = parseInt(elements.partialCount?.textContent || '0', 10);
+        const failCount = parseInt(elements.failCount?.textContent || '0', 10) + partialCount;
 
         // --- Input File ---
         let inputFileName = null;
@@ -2128,11 +2145,12 @@ function evaluateRowStatus(row, template) {
         const val = String(row[passCriteria.column] || '').toLowerCase();
         if (passCriteria.values && passCriteria.values.length > 0) {
             const isPass = passCriteria.values.some(v => v.toLowerCase() === val);
-            return { isPass, isFail: !isPass, isStatusCol: true };
+            return { isPass, isFail: !isPass, isPartial: false, isStatusCol: true };
         } else {
             // Empty values list -> default logic on the specified column
             const isPass = (val === 'pass' || val === 'success' || val === 'true' || val === 'passed');
-            return { isPass, isFail: !isPass, isStatusCol: true };
+            const isPartial = (val === 'partial');
+            return { isPass, isFail: !isPass && !isPartial, isPartial, isStatusCol: true };
         }
     }
     
@@ -2140,10 +2158,15 @@ function evaluateRowStatus(row, template) {
     // We look for 'status' or 'Status'
     const statusVal = String(row.status || row.Status || '').toLowerCase();
     const isPass = (statusVal === 'pass' || statusVal === 'success' || statusVal === 'true' || statusVal === 'passed');
+    // 'Partial' is a third outcome: the row WAS created, but a step it asked for
+    // did not run (a value was missing). It is not a failure - it is a row to
+    // finish later - so it is counted and coloured on its own.
+    // Scripts that never return 'Partial' are completely unaffected.
+    const isPartial = (statusVal === 'partial');
     // For fails, we are a bit more specific to avoid marking 'Unknown' as Fail in the summary if we don't know
-    const isFail = statusVal.startsWith('fail') || statusVal.includes('error') || (statusVal !== '' && !isPass && statusVal !== 'unknown');
+    const isFail = !isPartial && (statusVal.startsWith('fail') || statusVal.includes('error') || (statusVal !== '' && !isPass && statusVal !== 'unknown'));
     
-    return { isPass, isFail, isStatusCol: (row.status !== undefined || row.Status !== undefined) };
+    return { isPass, isFail, isPartial, isStatusCol: (row.status !== undefined || row.Status !== undefined) };
 }
 // --------------------------------------------------------------------------
 
@@ -2331,6 +2354,7 @@ if (elements.executeBtn) {
                 let processed = startFrom - 1;
                 let pass = 0;
                 let fail = 0;
+                let partial = 0;
 
                 // [PROCESSING OPTIONS LOGIC] - DRIVEN BY TEMPLATE
                 const template = TEMPLATES[selectedDataType] || {};
@@ -2495,14 +2519,17 @@ if (elements.executeBtn) {
                                 
                                 // Update Stats
                                 const template = TEMPLATES[selectedDataType];
-                                const chunkPass = chunkResults.filter(r => evaluateRowStatus(r, template).isPass).length;
-                                const chunkFail = chunkResults.length - chunkPass;
+                                const chunkStatuses = chunkResults.map(r => evaluateRowStatus(r, template));
+                                const chunkPass = chunkStatuses.filter(s => s.isPass).length;
+                                const chunkPartial = chunkStatuses.filter(s => s.isPartial).length;
+                                const chunkFail = chunkResults.length - chunkPass - chunkPartial;
                                 
                                 pass += chunkPass;
                                 fail += chunkFail;
+                                partial += chunkPartial;
                                 processed += chunk.length;
                                 
-                                updateProgress(processed, total, pass, fail);
+                                updateProgress(processed, total, pass, fail, partial);
                                 renderExecutionResults(); // Render immediately as each batch completes (real-time table update)
                                 return chunkResults;
                             });
@@ -2549,15 +2576,18 @@ if (elements.executeBtn) {
 
                             executionResults = executionResults.concat(chunkResults);
                             const template = TEMPLATES[selectedDataType];
-                            const chunkPass = chunkResults.filter(r => evaluateRowStatus(r, template).isPass).length;
-                            const chunkFail = chunkResults.length - chunkPass;
+                            const chunkStatuses = chunkResults.map(r => evaluateRowStatus(r, template));
+                            const chunkPass = chunkStatuses.filter(s => s.isPass).length;
+                            const chunkPartial = chunkStatuses.filter(s => s.isPartial).length;
+                            const chunkFail = chunkResults.length - chunkPass - chunkPartial;
 
                             pass += chunkPass;
                             fail += chunkFail;
+                            partial += chunkPartial;
                             processed += chunk.length;
 
                             renderExecutionResults();
-                            updateProgress(processed, total, pass, fail);
+                            updateProgress(processed, total, pass, fail, partial);
                             await new Promise(r => setTimeout(r, 50));
                         }
                     }

@@ -17,6 +17,10 @@ A new tenant added later is checked automatically by this file.
   6. no variant writes a 'Tenant' output column (removed from the UI)
   7. the registry columns of a variant match its script's INPUT_COLUMNS /
      MANDATORY_COLUMNS, and the group's optional steps match the script's
+  8. every variant splits its value checks into farmer_problems /
+     asset_problems, so a bad asset value cannot stop the farmer being created
+  9. in every variant a missing OPTIONAL value leaves the three core steps
+     alone and ends the row 'Partial', never 'Fail'
 """
 import importlib.util
 import io
@@ -191,6 +195,60 @@ class GroupRuleTests(unittest.TestCase):
                              module.MANDATORY_COLUMNS,
                              '%s: registry mandatory columns' % variant['tenant'])
 
+    def test_every_variant_checks_farmer_and_asset_values_separately(self):
+        """The split is what lets a row with bad asset data still get its
+        farmer. A tenant that puts an asset check in farmer_problems would
+        silently throw those rows away."""
+        for variant in VARIANTS:
+            module = load(variant['filename'])
+            tenant = variant['tenant']
+            self.assertTrue(callable(getattr(module, 'farmer_problems', None)),
+                            '%s: farmer_problems is missing' % tenant)
+            self.assertTrue(callable(getattr(module, 'asset_problems', None)),
+                            '%s: asset_problems is missing' % tenant)
+            self.assertFalse(hasattr(module, 'tenant_problems'),
+                             '%s: tenant_problems was replaced by the two above' % tenant)
+            # the mandatory columns split cleanly between the two steps
+            self.assertEqual(sorted(module.MANDATORY_FARMER_COLUMNS
+                                    + module.MANDATORY_ASSET_COLUMNS),
+                             sorted(c['name'] for c in module.SHEET_COLUMNS
+                                    if c.get('mandatory', True)),
+                             '%s: mandatory columns split' % tenant)
+            for column in module.MANDATORY_FARMER_COLUMNS:
+                self.assertIn(column, module.FARMER_COLUMNS,
+                              '%s: %s is checked as a farmer column but is not '
+                              'in FARMER_COLUMNS' % (tenant, column))
+
+    def test_a_missing_optional_value_never_fails_a_row(self):
+        """Blank Coordinates / Variety / Date of Sowing with their step ticked:
+        the row is still created and ends 'Partial', naming what was not done."""
+        steps = set(s['key'] for s in ENTRY['optionalSteps'])
+        optional_columns = [c for s in ENTRY['optionalSteps'] for c in s['columns']]
+        for variant in VARIANTS:
+            module = load(variant['filename'])
+            tenant = variant['tenant']
+            row = sample_row(module)
+            for column in optional_columns:
+                row[column] = ''
+            problems = module.row_problems(row, steps)
+            for stage in ('farmer', 'asset', 'validate'):
+                self.assertNotIn(stage, problems,
+                                 '%s: a blank optional value reached the %s step'
+                                 % (tenant, stage))
+            for stage in module.OPTIONAL_STAGES:
+                self.assertIn(stage['key'], problems,
+                              '%s: %s was not reported' % (tenant, stage['key']))
+                self.assertFalse(module.stage_supplied(row, stage),
+                                 '%s: %s counts as supplied' % (tenant, stage['key']))
+
+    def test_every_variant_reports_the_same_three_verdicts(self):
+        for variant in VARIANTS:
+            module = load(variant['filename'])
+            self.assertEqual(module.STATUS_COLUMNS[-2:], ['Crop Status', 'DOS Status'],
+                             '%s: crop and date of sowing report separately'
+                             % variant['tenant'])
+            self.assertEqual(module.RESULT_COLUMNS[-2:], ['Status', 'Response'])
+
     def test_optional_steps_match_in_every_variant(self):
         declared = {s['key']: s for s in ENTRY['optionalSteps']}
         for variant in VARIANTS:
@@ -200,6 +258,8 @@ class GroupRuleTests(unittest.TestCase):
             for step in module.OPTIONAL_STEPS:
                 self.assertEqual(declared[step['key']]['columns'], step['columns'],
                                  '%s: %s columns' % (variant['tenant'], step['key']))
+                self.assertEqual(declared[step['key']]['statusColumns'], step['statuses'],
+                                 '%s: %s status columns' % (variant['tenant'], step['key']))
                 for column in step['columns']:
                     self.assertIn(column, columns,
                                   '%s: %s is not in this tenant\'s columns'

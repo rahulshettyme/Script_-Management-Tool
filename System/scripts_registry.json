@@ -3029,7 +3029,7 @@
     "name": "Deforestation Data Creation",
     "filename": "Deforestation_Data_Creation_Default.py",
     "team": "Both",
-    "description": "Creates the whole chain per row: Add Farmer -> Add Asset -> Assign & Validate to Project. Area Audit and Add Crop / DOS are optional steps - tick them to run them; their columns are only in the template, and only required, when ticked. All new data: no existing farmer, asset or CA. Every API input comes from the sheet; a row missing anything is failed before any API call, naming every missing field. Addresses are plain text (no geocoding).\nPick the customer in the Tenant dropdown: every tenant runs the same steps and only the payload attributes differ.",
+    "description": "Creates the whole chain per row: Add Farmer -> Add Asset -> Assign & Validate to Project. Area Audit and Add Crop / DOS are optional steps - tick them to run them; their columns are only in the template, and only required, when ticked. All new data: no existing farmer, asset or CA. Every API input comes from the sheet.\nA missing value only stops its own step: the row still gets everything else and ends as 'Partial', with the Response column naming what was not done, so those rows can be finished later with the individual scripts. A row missing farmer or asset values is a Fail - it cannot exist without them. No API call is ever made for a step whose input is missing or unusable.\nPick the customer in the Tenant dropdown: every tenant runs the same steps and only the payload attributes differ.",
     "expected_columns": [
       "Farmer Name",
       "Farmer Code",
@@ -3041,7 +3041,7 @@
       "Declared Area",
       "Project ID",
       "Coordinates",
-      "Variety Name",
+      "Variety ID",
       "Date of Sowing (YYYY-MM-DD)"
     ],
     "columns": [
@@ -3125,7 +3125,8 @@
       "Asset Status",
       "Validate Status",
       "Area Audit Status",
-      "Crop/DOS Status",
+      "Crop Status",
+      "DOS Status",
       "Status",
       "Response"
     ],
@@ -3150,7 +3151,7 @@
         {
           "tenant": "batmx",
           "filename": "Deforestation_Data_Creation_batmx.py",
-          "description": "Farmer: name, assigned to, address (formatted, country, district, village). Asset: name, belongs to, declared area, address. No farmer code, phone, soil or irrigation type. District/Village are not mandatory - blank is sent empty. Leave EVERY farmer column blank to add another asset to the farmer of the row above.",
+          "description": "Farmer: name, assigned to, address (formatted, country, district, village). Asset: name, belongs to, declared area, address. No farmer code, phone, soil or irrigation type. Of the address columns only the formatted address is mandatory - country, district and village may be blank and are sent empty. Leave EVERY farmer column blank to add another asset to the farmer of the row above.",
           "columns": [
             {
               "name": "Farmer Name",
@@ -3169,8 +3170,8 @@
             },
             {
               "name": "Farmer Country",
-              "type": "Mandatory",
-              "description": "Farmer country -> address.country"
+              "type": "Optional",
+              "description": "Farmer country -> address.country (blank = sent empty)"
             },
             {
               "name": "Farmer District",
@@ -3180,7 +3181,7 @@
             {
               "name": "Farmer Village",
               "type": "Optional",
-              "description": "Farmer village -> address.locality (blank = sent empty)"
+              "description": "Farmer village -> address.sublocalityLevel2 (blank = sent empty)"
             },
             {
               "name": "Asset Name",
@@ -3199,8 +3200,8 @@
             },
             {
               "name": "Asset Country",
-              "type": "Mandatory",
-              "description": "Asset country -> address.country"
+              "type": "Optional",
+              "description": "Asset country -> address.country (blank = sent empty)"
             },
             {
               "name": "Asset District",
@@ -3210,7 +3211,7 @@
             {
               "name": "Asset Village",
               "type": "Optional",
-              "description": "Asset village -> address.locality (blank = sent empty)"
+              "description": "Asset village -> address.sublocalityLevel2 (blank = sent empty)"
             },
             {
               "name": "Project ID",
@@ -3296,8 +3297,13 @@
           "logic": "Mapped from script output"
         },
         {
-          "colName": "Crop/DOS Status",
-          "value": "Crop/DOS Status",
+          "colName": "Crop Status",
+          "value": "Crop Status",
+          "logic": "Mapped from script output"
+        },
+        {
+          "colName": "DOS Status",
+          "value": "DOS Status",
           "logic": "Mapped from script output"
         },
         {
@@ -3316,21 +3322,26 @@
       {
         "key": "areaAudit",
         "label": "Area Audit",
-        "statusColumn": "Area Audit Status",
         "columns": [
           "Coordinates"
         ],
-        "description": "Audits each new CA with the boundary from the Coordinates column."
+        "description": "Audits each new CA with the boundary from the Coordinates column. A row with no Coordinates still gets everything else - its Area Audit Status reads Skipped.",
+        "statusColumns": [
+          "Area Audit Status"
+        ]
       },
       {
         "key": "cropDos",
         "label": "Add Crop / DOS",
-        "statusColumn": "Crop/DOS Status",
         "columns": [
           "Variety ID",
           "Date of Sowing (YYYY-MM-DD)"
         ],
-        "description": "Sets the variety and the date of sowing on each new CA."
+        "description": "Sets the variety and the date of sowing on each new CA. One API call, two statuses: a row with only one of the two still gets that one.",
+        "statusColumns": [
+          "Crop Status",
+          "DOS Status"
+        ]
       }
     ],
     "groupByFillDown": true

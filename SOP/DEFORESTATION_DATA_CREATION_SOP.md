@@ -59,6 +59,10 @@ direct runner call) does farmer -> asset -> assign & validate only.
   column sends the **farmer name** as the code (`batmx` does). Enforced for every registered
   variant by `Internal Tests/python/test_deforestation_group_rules.py`.
 - Steps 1-3 always run; steps 4 and 5 only when ticked.
+- **A missing value only stops its own step** (2026-12-18). These sheets come from CS
+  data-creation requests of thousands of rows, so one blank cell must never throw a row away. The
+  row gets everything it CAN, and the download names - per step - what it could not. See
+  [1b. Partial rows](#1b-partial-rows-a-missing-value-stops-only-its-own-step).
 - The `COMMON FLOW` section is byte-identical in every variant.
 - There is **no `Tenant` output column** - the tenant appears in the run log
   (`[STEPS] tenant '<name>'`) and in the Tenant dropdown, not in the results table or the export.
@@ -88,6 +92,48 @@ Properties of the flow, same for every tenant:
   a missing mandatory column is still reported, as always. A continuation row with nothing above it
   (the first row of the sheet) fails with its missing mandatory columns, as it should.
 
+## 1b. Partial rows: a missing value stops only its own step
+
+Every step is judged on its own input, before any API call is made. A step whose input is missing
+or unusable is **never attempted** - the input is mandatory for that call - but the steps that CAN
+run still run.
+
+| Missing in the sheet | What still runs | Row ends |
+|---|---|---|
+| a farmer column | nothing | `Fail` |
+| an asset column | Add Farmer | `Fail` |
+| `Project ID` | Add Farmer, Add Asset | `Fail` |
+| `Coordinates` | everything but the Area Audit | `Partial` |
+| `Variety ID` | everything but the Crop | `Partial` |
+| `Date of Sowing` | everything but the Date of Sowing | `Partial` |
+
+**Farmer and asset values stay mandatory.** The row cannot exist without them, so there is nothing
+to finish later: those rows are a `Fail`, named with our own message, and no API call is made.
+Only the optional steps' values can be left out.
+
+**Missing vs unusable.** A stage whose columns are ALL empty was *not provided*: its status reads
+`Skipped`. A stage that HAS a value which cannot be used (an unparseable date, a non-numeric
+variety id, invalid coordinates) reads `Fail`. Both leave the other steps alone; both name the
+reason in `Response`. For a step with more than one mandatory column, a half-filled set is a data
+mistake, so it is a `Fail` with the missing column names - never a silent skip.
+
+**Crop and Date of Sowing are two stages but ONE API call.** The sheet has two inputs and the
+download has two statuses (`Crop Status`, `DOS Status`). The single PUT carries whichever halves
+the row supplies; the half that was not provided is left untouched on the CA and its own status
+says so. A row with neither makes no call at all.
+
+**`Status` values:**
+
+| Value | Meaning |
+|---|---|
+| `Pass` | every step that was asked for passed |
+| `Partial` | Farmer, Asset and Validate passed, but an optional step did not run or failed - the row exists and only needs finishing |
+| `Fail` | Farmer, Asset or Validate did not pass - nothing worth keeping |
+
+`Partial` rows are the hand-off: `Farmer ID`, `Asset ID` and `CA ID` are filled in as far as the row
+got, so the user finishes them with the individual scripts in the tool (Area Audit, Add Crop/DOS)
+or in the web application.
+
 ## 2. Input and output
 
 Input columns (tenant `Default`). All mandatory except the two addresses and the optional-step
@@ -100,19 +146,29 @@ columns, which are mandatory **only when their step is ticked**:
 | `Coordinates` | only with **Area Audit** ticked |
 | `Variety ID`, `Date of Sowing (YYYY-MM-DD)` | only with **Add Crop / DOS** ticked |
 
-**Mandatory-column guard (never remove):** a row missing any mandatory value - or carrying an
-unusable phone / user id / area / `Coordinates` / date - is failed **before any API call**. All five
-status columns read `Skipped`, and `Response` names every problem at once:
-`Missing input: Farmer Code is missing; Project ID is missing; Phone Number must look like '91 9876543210' ...`
-Nothing is created for that row.
+**Mandatory-column guard (never remove):** mandatory means the COLUMN must be in the sheet - the
+page still refuses an upload that is missing one. A mandatory value that is missing or unusable is
+checked **before any API call**, and stops its own step (see
+[1b](#1b-partial-rows-a-missing-value-stops-only-its-own-step)). Nothing is ever created from a
+value the script has not accepted.
 
-Output columns: `Farmer ID`, `Asset ID`, `CA ID`, `Audited Area`, `Variety ID`,
-`Farmer Status`, `Asset Status`, `Validate Status`, `Area Audit Status`, `Crop/DOS Status`,
-`Status`, `Response`.
-A step status is `Pass` / `Fail` / `Skipped` (`Skipped` = the step was not ticked, or an earlier step
-of that row failed).
-`Status` is `Pass` when every step that *ran* passed; an unticked step never fails a row. `Response` carries the real failure only
-(`Asset: Failed to create asset: HTTP 400: ...`), never a skip note per step.
+Output columns: `Farmer ID`, `Asset ID`, `CA ID`, `Audited Area`,
+`Farmer Status`, `Asset Status`, `Validate Status`, `Area Audit Status`, `Crop Status`,
+`DOS Status`, `Status`, `Response`.
+
+A step status is:
+
+| Status | Meaning |
+|---|---|
+| `Pass` | the step ran and succeeded |
+| `Fail` | its input is there but unusable, or the API rejected it |
+| `Skipped` | the step was not ticked, OR its value was not provided, OR an earlier step of that row did not pass |
+
+`Status` is `Pass` / `Partial` / `Fail` as set out in
+[1b](#1b-partial-rows-a-missing-value-stops-only-its-own-step). `Response` names every step that
+did not finish and why (`Asset: Failed to create asset: HTTP 400: ...`,
+`Area Audit: not done - Coordinates not provided`), and reads `Success` only when the row passed
+in full.
 
 ## 3. Registry shape (the group)
 
@@ -126,7 +182,7 @@ of that row failed).
     { "key": "areaAudit", "label": "Area Audit",
       "statusColumn": "Area Audit Status", "columns": ["Coordinates"] },
     { "key": "cropDos", "label": "Add Crop / DOS",
-      "statusColumn": "Crop/DOS Status",
+      "statusColumns": ["Crop Status", "DOS Status"],   // one tick box, two results
       "columns": ["Variety ID", "Date of Sowing (YYYY-MM-DD)"] }
   ],
   "tenantConfig": {
@@ -168,7 +224,13 @@ FARMER_COLUMNS         every farmer column, in sheet order. A row with ALL of
                        SHEET_COLUMNS (a group-rule test checks both).
 AREA_AUDIT_EXTRAS      extra attributes for step 4's payload
 CROPPABLE_AREA_EXTRAS  extra attributes for step 5's payload
-tenant_problems(row)              value checks for this tenant's columns
+farmer_problems(row)              value checks for this tenant's FARMER columns.
+                                  These stop Add Farmer, and with it the row.
+asset_problems(row)               value checks for its ASSET columns. These stop
+                                  Add Asset only - the farmer is still created.
+                                  Keeping the two apart is what lets a row with
+                                  bad asset data still get its farmer; a
+                                  group-rule test checks every variant has both.
 build_farmer_payload(client,row)  -> (payload, error)   body of POST /farmers
 build_asset_payload(client,row,farmer_id) -> (payload, error)  body of POST /assets
                                   farmer_id is 'belongs to' / ownerId
@@ -242,12 +304,16 @@ address component the geocoder did not return; the row still runs. There is no d
    for that tenant).
 2. **Change only the TENANT PAYLOAD CONFIG block** - the items listed in §3b: `TENANT`, the
    `COLUMN_*` names, `SHEET_COLUMNS` (with `mandatory: False` for every "NM" column),
-   `FARMER_KEY_COLUMNS`, `FARMER_COLUMNS`, `tenant_problems`, `build_farmer_payload`,
+   `FARMER_KEY_COLUMNS`, `FARMER_COLUMNS`, `farmer_problems`, `asset_problems`,
+   `build_farmer_payload`,
    `build_asset_payload`, and the
    two optional-step extras dicts. `build_farmer_payload` **must** set `farmerCode` - use the
    farmer name when the tenant has no column for it. Everything from the `COMMON FLOW` marker down must stay
    byte-identical - the optional-step machinery (`OPTIONAL_STEPS`, `enabled_steps`,
-   `mandatory_columns`) is part of it and is inherited as is. If a request needs a change *below*
+   `mandatory_columns`) and the per-step checking (`row_problems`, `stage_supplied`, the
+   `Partial` verdict) are part of it and are inherited as is. A new tenant gets the partial
+   behaviour for free: put each check in the right one of `farmer_problems` / `asset_problems`
+   and mark every optional column `mandatory: False` only if it really may be blank. If a request needs a change *below*
    the marker, it is not a payload change - raise it instead of editing one tenant's copy.
 3. **Register** the variant: add
    `{ "tenant": "<Tenant>", "filename": "...", "description": "...", "columns": [...] }` to
@@ -271,10 +337,11 @@ give two tenants the same file.
 
 | Test | Covers |
 |---|---|
-| `Internal Tests/python/test_deforestation_data_creation.py` (27 cases) | the real Default script with its HTTP session stubbed: all five payloads, area-count carry-forward, mandatory-column guard, bad coordinates/date, farmer de-duplication, failure cascade, cached lookups, no geocoding call, the tenant payload hook, `run()` without a base URL, result order, registry/script column agreement, and the optional steps: off by default, a sheet without those columns still running, mandatory columns per selection, each step alone, `enabled_steps()` parsing |
+| `Internal Tests/python/test_deforestation_data_creation.py` (43 cases) | the real Default script with its HTTP session stubbed: all five payloads, area-count carry-forward, mandatory-column guard, bad coordinates/date, farmer de-duplication, failure cascade, cached lookups, no geocoding call, the tenant payload hook, `run()` without a base URL, result order, registry/script column agreement, and the optional steps: off by default, a sheet without those columns still running, mandatory columns per selection, each step alone, `enabled_steps()` parsing; and the per-step behaviour: a missing farmer value stopping the row, a missing asset value still creating the farmer, a half-filled asset failed without any call, a missing `Project ID` still creating farmer + asset, a blank `Coordinates` / `Variety ID` / `Date of Sowing` skipping only its own step, bad values failing only their own step, and the single CA PUT carrying only the half that was supplied |
 | `Internal Tests/js/group_by_fill_down.test.js` (14 checks) | batching: a farmer's rows stay in one batch when the farmer columns are blank, a farmer with more rows than the batch size is not split, the order (farmer row first) is kept, no row is lost, and a script WITHOUT `groupByFillDown` batches exactly as before |
-| `Internal Tests/python/test_deforestation_batmx.py` (16 cases) | the `batmx` variant: its farmer/asset payload keys, the address mapping (district -> `administrativeAreaLevel2`, village -> `locality`), `declaredArea.unit`, a blank or absent non-mandatory column sent empty without failing the row, a blank mandatory one still failing before any API call, the farmer key being the name, optional steps, registry agreement, and the COMMON FLOW section being byte-identical to Default's |
-| `Internal Tests/python/test_deforestation_group_rules.py` (7 cases) | rules over EVERY registered variant, so a new tenant is checked automatically: file exists and `TENANT` matches the registry, the farmer payload always carries a non-empty `farmerCode` (= the farmer name when there is no column), the COMMON FLOW section identical to Default's, no `Tenant` output column, registry columns/mandatory columns/optional steps matching the script |
+| `Internal Tests/python/test_deforestation_batmx.py` (18 cases) | the `batmx` variant: its farmer/asset payload keys, the address mapping (district -> `administrativeAreaLevel2`, village -> `sublocalityLevel2`), `declaredArea.unit`, a blank or absent non-mandatory column sent empty without failing the row, only the formatted address being mandatory among the address columns, a blank farmer address stopping the row and a blank asset address stopping the asset only, the farmer key being the name, optional steps, registry agreement, and the COMMON FLOW section being byte-identical to Default's |
+| `Internal Tests/python/test_deforestation_group_rules.py` (13 cases) | rules over EVERY registered variant, so a new tenant is checked automatically: file exists and `TENANT` matches the registry, the farmer payload always carries a non-empty `farmerCode` (= the farmer name when there is no column), the COMMON FLOW section identical to Default's, no `Tenant` output column, registry columns/mandatory columns/optional steps matching the script, every variant splitting its checks into `farmer_problems` / `asset_problems` with the mandatory columns split cleanly between them, a blank optional value never reaching the three core steps, and every variant reporting `Crop Status` + `DOS Status` |
+| `Internal Tests/js/partial_status.test.js` (32 checks) | the real `evaluateRowStatus` out of `script.js`: `Partial` is neither a pass nor a fail, every other status behaves exactly as before, a script with its own `passCriteria` is untouched, the partial count is taken out of the fail count in both execution loops, the badge stays hidden for any script that never returns `Partial`, the audit record still accounts for every row, and the registry declares `Crop Status` + `DOS Status` |
 | `Internal Tests/js/tenant_script_groups.test.js` (63 checks) | the real `script.js` block: group registered for both teams, every registered variant's file exists, dropdown fill + default, switching tenant switches the script file and the tenant's columns, switching back restores the group's, switching to `batmx` switches the script file and brings in its own columns (and their mandatory flags), a normal script shows no dropdown and keeps its registry filename, plus the tick boxes: unticked by default, columns added/removed as they are ticked, reset on re-selection, and no `optionalSteps` key for a normal script |
 
 ## 7. Caveats
@@ -287,14 +354,31 @@ give two tenants the same file.
 | D4 | Tenant columns and step filtering are applied to the shared template object and rebuilt from `__allColumns` each time; a hard page reload always starts from the registry's columns. |
 | D7 | The asset API **ignores a unit on `declaredArea`** (verified on QA7 with `unit`, `unitName` and `unitSymbol`: the stored value is always `{"count": N}`). The count is read in the COMPANY's area unit, so no variant sends a unit and no variant asks for one in the sheet. Whoever fills the sheet must enter the area already in the company's area unit. |
 | D8 | **Date of Sowing comes out of Excel as a serial number.** The page reads the workbook raw, so a date cell the user typed as `2026-12-01` and Excel reformatted to `01-12-26` reaches the script as `46357`. `parse_sowing_date` accepts the serial, a real date object, ISO text and day-first text (`01-12-2026`, `01-12-26`); day-first is tried before month-first, so `03-04-2026` is 3 April. |
+| D12 | **`Coordinates` accepts three forms:** a GeoJSON FeatureCollection, a JSON polygon `[[[lon,lat],...]]`, and a space-separated ring `[[lon,lat lon,lat ...]]` (brackets optional) - the last is what several tenant exports produce and it is NOT valid JSON. An open ring is closed automatically. Order is lon,lat. |
 | D11 | A continuation row (farmer columns empty) only works if it is in the SAME batch as the row it continues - the script sees one batch at a time. That is what the variant's `groupByColumn` + the group's `groupByFillDown` do: the page carries a blank grouping key down and never splits a group across batches, even when the group is larger than the batch size. Remove either and continuation rows start failing with "Farmer Name is missing" as soon as a farmer's rows straddle a batch boundary. |
 | D10 | **`assignedTo` takes the id and nothing else.** The farmer API stores whatever `name` is sent alongside it rather than resolving the user, so sending a name puts a wrong one on the record. |
 | D9 | **The variety is given by id, not by name.** There is no lookup against `/crops/details/filter` any more: `Variety ID` goes straight onto the CA as `varietyId`, and a non-numeric value fails the row before any API call. |
+| D13 | **A `Partial` row is a hand-off, not a failure.** It means the farmer, asset and CA exist and something optional is missing. The page counts those rows in their own amber badge and the audit record still counts them with the failures, so `pass + fail` is every row as it always was. Filtering the results table by "failed" includes them - that is deliberate, they are the rows to act on. |
+| D14 | **Setting the Date of Sowing without a variety is sent as the API takes it.** Step 5 PUTs only the halves the row supplied; if the platform refuses a sowing date on a CA with no variety, that comes back as the API's own message on `DOS Status`. Nothing is retried and the variety is never invented. |
+| D15 | **A half-filled step is a Fail, not a skip.** Asset Name filled but Declared Area blank is treated as a data mistake and named, so a typo cannot quietly vanish into a `Skipped`. Only a step whose columns are ALL empty counts as "not provided". |
 | D6 | Tick boxes reset to unticked whenever a script is selected. If a user downloads a template with Area Audit ticked, switches script and comes back, they must tick it again before running - otherwise the audit column in their sheet is simply ignored and the step reports `Skipped`. |
 | D5 | `Share/QA_Data_Setup_Standalone.py` is the same flow as a stand-alone CLI file for sharing outside the tool. It is NOT loaded by this script and does not follow its changes. |
 
 ## 8. Change log
 
+- 2026-12-18 - **A missing value now stops only its own step.** Validation went from one
+  all-or-nothing gate per row to one per step (`row_problems`), so a sheet of thousands of CS rows
+  creates everything it can instead of throwing a row away over a blank cell. New `Partial` verdict;
+  `Crop/DOS Status` split into `Crop Status` + `DOS Status` (still one API call); step 5 sets
+  whichever half the row supplies; tenant `tenant_problems` split into `farmer_problems` and
+  `asset_problems`; on `batmx` only the formatted address stays mandatory among the address
+  columns. In the tool, `evaluateRowStatus` learned a third outcome, with its own amber count and
+  colour, hidden for every script that never returns it (section 1b, caveats D13-D15).
+- 2026-12-18 - `Coordinates` now also accepts a space-separated ring,
+  `[[lon,lat lon,lat ...]]`, which is how several tenant exports write a boundary; it was failing
+  every row with "Coordinates is not valid JSON" because it is not JSON (no commas between the
+  points). An open ring is closed automatically. JSON polygons and FeatureCollections are read
+  exactly as before (caveat D12).
 - 2026-12-18 - A row whose farmer columns are all empty now continues the farmer of the row above
   it (another asset for the same farmer), matching sheets exported from asset data. Added
   `FARMER_COLUMNS` to the tenant block and `carry_farmer_details_down` to the common flow; the page

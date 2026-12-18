@@ -21,8 +21,28 @@ A step that is off is not run, its status column reads 'Skipped', and ITS COLUMN
 ARE NOT MANDATORY - a sheet exported without them imports and runs cleanly.
 
 Everything is new data: no existing farmer, no existing asset, no existing CA.
-Every value the steps being run need comes from the sheet. A row missing any of
-them is failed before a single API call, with every missing field named.
+Every value the steps being run need comes from the sheet.
+
+A MISSING VALUE ONLY STOPS ITS OWN STEP (2026-12-18). These sheets come from CS
+data-creation requests of thousands of rows, so one blank cell must not throw
+the whole row away: the script creates everything it CAN and names, per step,
+what it could not. A step whose input is missing or unusable is NEVER ATTEMPTED
+- no API call is made for it - and the row ends 'Partial', so the user can
+finish those rows with the individual scripts in the tool, or in the web
+application.
+
+    missing in the sheet      what still runs                 row ends
+    ----------------------    -----------------------------   --------
+    a farmer column           nothing                         Fail
+    an asset column           Farmer                          Fail
+    Project ID                Farmer, Asset                   Fail
+    Coordinates               all but the Area Audit          Partial
+    Variety ID                all but the Crop                Partial
+    Date of Sowing            all but the Date of Sowing      Partial
+
+Farmer and asset values are mandatory: the row cannot exist without them. The
+optional steps' values are not - they are simply not provided, and the row says
+so instead of failing.
 
 --------------------------------------------------------------------------
 THIS IS A TENANT VARIANT
@@ -34,8 +54,10 @@ differ.
 
 To add a tenant:
     1. copy this file to 'Deforestation_Data_Creation_<Tenant>.py'
-    2. change ONLY the TENANT PAYLOAD CONFIG block below (TENANT,
-       TENANT_COLUMNS, COLUMN_TO_PAYLOAD, PAYLOAD_EXTRAS)
+    2. change ONLY the TENANT PAYLOAD CONFIG block below (TENANT, the COLUMN_*
+       names, SHEET_COLUMNS, FARMER_KEY_COLUMNS, FARMER_COLUMNS,
+       farmer_problems, asset_problems, build_farmer_payload,
+       build_asset_payload and the *_EXTRAS)
     3. add the variant to 'tenantConfig.variants' of the registry entry
        'Deforestation Data Creation' (System/scripts_registry.json)
 Nothing below that block should need to change. Full process:
@@ -73,12 +95,23 @@ OUTPUT COLUMNS
 --------------------------------------------------------------------------
     Farmer ID, Asset ID, CA ID, Audited Area,
     Farmer Status, Asset Status, Validate Status, Area Audit Status,
-    Crop/DOS Status, Status, Response
+    Crop Status, DOS Status, Status, Response
 
-A step status is Pass / Fail / Skipped ('Skipped' = the step was not selected,
-or an earlier step of that row failed so this one was never attempted).
-'Status' is Pass only when every step that RAN passed; a step that was not
-selected never fails a row.
+Crop and Date of Sowing are ONE API call but TWO statuses: two inputs in the
+sheet, two results in the download, so a row that got the variety but had no
+date says exactly that.
+
+A step status is:
+    Pass      the step ran and succeeded
+    Fail      its input is there but unusable, or the API rejected it
+    Skipped   the step was not selected, OR its value was not provided, OR an
+              earlier step of that row did not pass so it was never attempted
+
+'Status' is:
+    Pass      every step that was asked for passed
+    Partial   Farmer, Asset and Validate passed, but an optional step did not
+              run or failed - the row exists, it only needs finishing
+    Fail      Farmer, Asset or Validate did not pass
 """
 
 import concurrent.futures
@@ -141,10 +174,11 @@ AREA_AUDIT_EXTRAS = {}
 CROPPABLE_AREA_EXTRAS = {}
 
 
-def tenant_problems(row):
+def farmer_problems(row):
     """
-    Value checks for this tenant's own columns; a missing mandatory column is
+    Value checks for this tenant's FARMER columns; a missing mandatory column is
     already reported by the common flow. Returns a list of messages.
+    These stop the Add Farmer step - and with it the whole row.
     """
     problems = []
 
@@ -154,6 +188,16 @@ def tenant_problems(row):
 
     if text(row.get(COLUMN_USER_ID)) and as_id(row.get(COLUMN_USER_ID)) is None:
         problems.append("%s must be a number" % COLUMN_USER_ID)
+
+    return problems
+
+
+def asset_problems(row):
+    """
+    Value checks for this tenant's ASSET columns. These stop the Add Asset step
+    (and so everything after it), but the farmer is still created.
+    """
+    problems = []
 
     if text(row.get(COLUMN_DECLARED_AREA)):
         try:
@@ -215,28 +259,55 @@ COLUMN_VARIETY = "Variety ID"
 COLUMN_DOS = "Date of Sowing (YYYY-MM-DD)"
 
 STATUS_COLUMNS = ["Farmer Status", "Asset Status", "Validate Status",
-                  "Area Audit Status", "Crop/DOS Status"]
+                  "Area Audit Status", "Crop Status", "DOS Status"]
 
 # Steps 4 and 5 are OPTIONAL and OFF unless the page asks for them
 # (env_config['optionalSteps'], e.g. ["areaAudit"]). A step that is off is not
 # run, its status reads 'Skipped', and ITS COLUMNS ARE NOT MANDATORY - so a
 # sheet exported without them imports and runs cleanly.
 # Steps 1-3 (farmer, asset, assign+validate) always run.
+#
+# A step is made of STAGES: one input, one status column, judged on its own so
+# a blank cell stops that stage and nothing else. 'Add Crop / DOS' is ONE API
+# call but TWO stages, because the sheet has two inputs and the download has
+# two results.
 OPTIONAL_STEPS = [
-    {"key": "areaAudit", "label": "Area Audit", "status": "Area Audit Status",
-     "columns": [COLUMN_COORDINATES]},
-    {"key": "cropDos", "label": "Add Crop / DOS", "status": "Crop/DOS Status",
-     "columns": [COLUMN_VARIETY, COLUMN_DOS]},
+    {"key": "areaAudit", "label": "Area Audit",
+     "stages": [{"key": "areaAudit", "label": "Area Audit",
+                 "status": "Area Audit Status", "columns": [COLUMN_COORDINATES]}]},
+    {"key": "cropDos", "label": "Add Crop / DOS",
+     "stages": [{"key": "crop", "label": "Crop",
+                 "status": "Crop Status", "columns": [COLUMN_VARIETY]},
+                {"key": "dos", "label": "Date of Sowing",
+                 "status": "DOS Status", "columns": [COLUMN_DOS]}]},
 ]
+for _step in OPTIONAL_STEPS:
+    _step["columns"] = [c for stage in _step["stages"] for c in stage["columns"]]
+    _step["statuses"] = [stage["status"] for stage in _step["stages"]]
+    for _stage in _step["stages"]:
+        _stage["step"] = _step["key"]
+
 OPTIONAL_STEP_COLUMNS = [c for step in OPTIONAL_STEPS for c in step["columns"]]
+OPTIONAL_STAGES = [stage for step in OPTIONAL_STEPS for stage in step["stages"]]
+CROP_DOS_STAGES = [stage for stage in OPTIONAL_STAGES if stage["step"] == "cropDos"]
 
 # The sheet: this tenant's columns, then the project, then the optional steps'.
 INPUT_COLUMNS = ([c["name"] for c in SHEET_COLUMNS]
                  + [COLUMN_PROJECT_ID] + OPTIONAL_STEP_COLUMNS)
 # Mandatory when every optional step is selected; mandatory_columns() below
 # drops the columns of the steps that are not running.
+# 'Mandatory' here is about the COLUMN being in the sheet, which the page still
+# enforces on upload. A blank CELL does not fail the whole row any more: it
+# stops its own step only (see row_problems).
 MANDATORY_COLUMNS = ([c["name"] for c in SHEET_COLUMNS if c.get("mandatory", True)]
                      + [COLUMN_PROJECT_ID] + OPTIONAL_STEP_COLUMNS)
+
+# Which mandatory columns belong to which of the three steps that always run:
+# this tenant's FARMER_COLUMNS are the farmer's, everything else is the asset's.
+MANDATORY_FARMER_COLUMNS = [c["name"] for c in SHEET_COLUMNS
+                            if c.get("mandatory", True) and c["name"] in FARMER_COLUMNS]
+MANDATORY_ASSET_COLUMNS = [c["name"] for c in SHEET_COLUMNS
+                           if c.get("mandatory", True) and c["name"] not in FARMER_COLUMNS]
 
 
 def enabled_steps(env_config):
@@ -398,6 +469,35 @@ def split_phone(raw):
     return "+" + parts[0], parts[1]
 
 
+def parse_space_separated_ring(raw):
+    """
+    "[[lon,lat lon,lat ...]]" -> [[lon, lat], ...]. None when it is not that.
+
+    Several tenants export a boundary as ONE ring whose points are separated by
+    spaces and whose lon/lat are separated by a comma. That is not JSON (there
+    are no commas between the points), so it reaches here after json.loads has
+    failed. Brackets are optional and any number of them is accepted.
+    """
+    body = raw.strip().strip("[]").strip()
+    if not body:
+        return None
+    ring = []
+    for token in body.replace(",,", ",").split():
+        parts = token.strip().strip(",").split(",")
+        if len(parts) != 2:
+            return None
+        try:
+            lon, lat = float(parts[0]), float(parts[1])
+        except ValueError:
+            return None
+        ring.append([lon, lat])
+    if len(ring) < 3:
+        return None
+    if ring[0] != ring[-1]:
+        ring.append(list(ring[0]))      # close the ring
+    return ring
+
+
 def parse_coordinates(value):
     """
     Coordinates cell -> the FeatureCollection the geo API expects.
@@ -409,7 +509,12 @@ def parse_coordinates(value):
     try:
         parsed = json.loads(raw)
     except ValueError:
-        return None, "%s is not valid JSON" % COLUMN_COORDINATES
+        # Not JSON: it may be a space-separated ring, "[[lon,lat lon,lat ...]]".
+        ring = parse_space_separated_ring(raw)
+        if ring is None:
+            return None, ("%s is not valid JSON, and not a space-separated ring "
+                          "like [[lon,lat lon,lat ...]]" % COLUMN_COORDINATES)
+        parsed = [[ring]]
 
     if isinstance(parsed, dict):
         if "type" not in parsed:
@@ -474,33 +579,78 @@ def tenant_extras(payload, extras):
 # Row validation - a row is never half-created because of a blank cell
 # ---------------------------------------------------------------------------
 
-def validate_row(row, steps=None):
+def row_problems(row, steps=None):
     """
-    Returns the list of problems with this row; empty list = complete.
-    'steps' is the set of optional steps being run; the columns (and the format
-    checks) of a step that is not running are not required. None = every step.
+    What is wrong with this row, STEP BY STEP: {stage key: [messages]}.
+    A stage missing from the result is clear.
+
+    Every stage is judged on its own, so one blank cell stops that stage and
+    nothing else. A stage with problems is NEVER ATTEMPTED: no API call is made
+    for it, because its input is mandatory for that call.
+
+    'steps' is the set of optional steps being run; a step that is not running
+    is not checked at all. None = every step.
     """
     steps = set(s["key"] for s in OPTIONAL_STEPS) if steps is None else set(steps)
-    problems = []
+    found = {}
 
-    for column in mandatory_columns(steps):
+    def add(stage, message):
+        found.setdefault(stage, []).append(message)
+
+    for column in MANDATORY_FARMER_COLUMNS:
         if not text(row.get(column)):
-            problems.append("%s is missing" % column)
+            add("farmer", "%s is missing" % column)
+    for message in farmer_problems(row):
+        add("farmer", message)
 
-    problems.extend(tenant_problems(row))
+    for column in MANDATORY_ASSET_COLUMNS:
+        if not text(row.get(column)):
+            add("asset", "%s is missing" % column)
+    for message in asset_problems(row):
+        add("asset", message)
 
-    if "areaAudit" in steps and text(row.get(COLUMN_COORDINATES)):
-        _, error = parse_coordinates(row.get(COLUMN_COORDINATES))
-        if error:
-            problems.append(error)
+    if not text(row.get(COLUMN_PROJECT_ID)):
+        add("validate", "%s is missing" % COLUMN_PROJECT_ID)
 
-    if "cropDos" in steps and text(row.get(COLUMN_VARIETY)) and not numeric_id(row.get(COLUMN_VARIETY)):
-        problems.append("%s must be the numeric variety id" % COLUMN_VARIETY)
+    if "areaAudit" in steps:
+        if not text(row.get(COLUMN_COORDINATES)):
+            add("areaAudit", "%s not provided" % COLUMN_COORDINATES)
+        else:
+            _, error = parse_coordinates(row.get(COLUMN_COORDINATES))
+            if error:
+                add("areaAudit", error)
 
-    if "cropDos" in steps and text(row.get(COLUMN_DOS)) and not parse_sowing_date(row.get(COLUMN_DOS)):
-        problems.append("%s is not a usable date - use YYYY-MM-DD" % COLUMN_DOS)
+    if "cropDos" in steps:
+        if not text(row.get(COLUMN_VARIETY)):
+            add("crop", "%s not provided" % COLUMN_VARIETY)
+        elif not numeric_id(row.get(COLUMN_VARIETY)):
+            add("crop", "%s must be the numeric variety id" % COLUMN_VARIETY)
+        if not text(row.get(COLUMN_DOS)):
+            add("dos", "%s not provided" % COLUMN_DOS)
+        elif not parse_sowing_date(row.get(COLUMN_DOS)):
+            add("dos", "%s is not a usable date - use YYYY-MM-DD" % COLUMN_DOS)
 
-    return problems
+    return found
+
+
+def flatten_problems(found):
+    """row_problems' dict as one list of messages, in step order."""
+    order = ["farmer", "asset", "validate"] + [s["key"] for s in OPTIONAL_STAGES]
+    return [message for stage in order for message in found.get(stage, [])]
+
+
+def validate_row(row, steps=None):
+    """Every problem with this row, in step order; empty list = complete."""
+    return flatten_problems(row_problems(row, steps))
+
+
+def stage_supplied(row, stage):
+    """
+    True when the row HAS something in this stage's columns, so a problem with
+    it is unusable data (Fail) rather than a value that was never provided
+    (Skipped).
+    """
+    return any(text(row.get(column)) for column in stage["columns"])
 
 
 # ---------------------------------------------------------------------------
@@ -799,20 +949,25 @@ def step_area_audit(client, row):
 
 def step_crop_dos(client, row):
     """
-    Adds Variety and Date of Sowing to the CA.
+    Adds Variety and/or Date of Sowing to the CA.
     Reads the CA, sets varietyId / sowingDate and carries the area counts
     forward so the area audit written in the previous step is not wiped.
+
+    ONE call carries whichever halves the row supplies: row['_crop_dos_wanted']
+    holds them ('crop', 'dos'). The half that was not provided is left alone on
+    the CA, and its own status column says it was not set.
     """
+    wanted = row.get("_crop_dos_wanted") or []
     ca_id = as_id(row.get("CA ID"))
     if not ca_id:
         return "Fail", "CA ID is missing."
 
-    variety_id = numeric_id(row.get(COLUMN_VARIETY))
-    if not variety_id:
+    variety_id = numeric_id(row.get(COLUMN_VARIETY)) if "crop" in wanted else None
+    if "crop" in wanted and not variety_id:
         return "Fail", "%s must be the numeric variety id." % COLUMN_VARIETY
 
-    sowing_date = parse_sowing_date(row.get(COLUMN_DOS))
-    if not sowing_date:
+    sowing_date = parse_sowing_date(row.get(COLUMN_DOS)) if "dos" in wanted else None
+    if "dos" in wanted and not sowing_date:
         return "Fail", "%s is not a usable date - use YYYY-MM-DD." % COLUMN_DOS
 
     try:
@@ -823,8 +978,10 @@ def step_crop_dos(client, row):
         return "Fail", "Failed to fetch CA details: %s" % api_error(get_resp)
     ca_data = get_resp.json() or {}
 
-    ca_data["varietyId"] = variety_id
-    ca_data["sowingDate"] = sowing_date
+    if variety_id:
+        ca_data["varietyId"] = variety_id
+    if sowing_date:
+        ca_data["sowingDate"] = sowing_date
 
     # Keep the area figures the CA already has - leaving them out of this PUT
     # erases the area audit written in the previous step.
@@ -843,7 +1000,9 @@ def step_crop_dos(client, row):
         return "Fail", "Failed to update CA: %s" % api_error(put_resp)
 
     log("[CROP/DOS] CA %s updated (variety=%s, dos=%s)" % (ca_id, variety_id, sowing_date))
-    return "Pass", "Crop and Date of Sowing updated"
+    done = [label for label, value in (("Crop", variety_id),
+                                       ("Date of Sowing", sowing_date)) if value]
+    return "Pass", "%s updated" % " and ".join(done)
 
 
 # ---------------------------------------------------------------------------
@@ -868,11 +1027,15 @@ def note(row, message):
 def _ready(rows, previous_status, own_status):
     """
     Rows whose previous step passed; the rest are marked Skipped.
+    A row whose own status is already set was decided before any API call (its
+    input is missing or unusable) and is left exactly as it is.
     No message is added for a skip - the step's own status column says it, and
     the failure that caused it is already in Response.
     """
     todo = []
     for row in rows:
+        if row.get(own_status):
+            continue
         if row.get(previous_status) == "Pass":
             todo.append(row)
         else:
@@ -915,10 +1078,15 @@ def carry_farmer_details_down(rows):
 
 def run_flow(client, rows, workers, steps=None):
     """
-    Validates every row, then runs the steps, step by step.
+    Checks every row step by step, then runs the steps, step by step.
     'steps' is the set of OPTIONAL step keys to run (default: none, so only
     farmer -> asset -> assign & validate). An unselected step never runs, its
     status column reads 'Skipped' and its columns are not required.
+
+    A row is no longer all-or-nothing: a step whose input is missing or
+    unusable is settled before any API call and the OTHER steps still run, so
+    a sheet of thousands of CS rows creates everything it can and names, per
+    step, what it could not.
     """
     steps = set() if steps is None else set(steps)
     skipped_steps = [s for s in OPTIONAL_STEPS if s["key"] not in steps]
@@ -933,33 +1101,62 @@ def run_flow(client, rows, workers, steps=None):
         log("[FARMER] %d row(s) take their farmer from the row above "
             "(farmer columns left empty)" % carried)
 
+    # Every step a row cannot run is settled HERE, before a single API call.
+    # The steps it CAN run are untouched: one blank cell no longer throws the
+    # whole row away.
     for row in rows:
         row["_messages"] = []
-        row["_problems"] = validate_row(row, steps)
+        problems = row_problems(row, steps)
+        row["_problems"] = problems
         for column in STATUS_COLUMNS:
-            row[column] = "Skipped" if row["_problems"] else ""
+            row[column] = ""
         row["Farmer ID"] = ""
         row["Asset ID"] = ""
         row["CA ID"] = ""
         row["Audited Area"] = ""
-        if row["_problems"]:
-            note(row, "Missing input: %s" % "; ".join(row["_problems"]))
 
-    good = [row for row in rows if not row["_problems"]]
-    bad = [row for row in rows if row["_problems"]]
-    log("[CHECK] tenant '%s': %d row(s) complete, %d row(s) incomplete"
-        % (TENANT, len(good), len(bad)))
+        # Farmer, asset and project are the row itself: missing means Fail.
+        for key, label, status in (("farmer", "Farmer", "Farmer Status"),
+                                   ("asset", "Asset", "Asset Status"),
+                                   ("validate", "Validate", "Validate Status")):
+            if problems.get(key):
+                row[status] = "Fail"
+                note(row, "%s: %s" % (label, "; ".join(problems[key])))
+
+        # An optional step is Skipped when its value was simply not provided,
+        # and Fail when a value IS there but cannot be used.
+        for stage in OPTIONAL_STAGES:
+            if stage["step"] not in steps:
+                row[stage["status"]] = "Skipped"
+                continue
+            messages = problems.get(stage["key"])
+            if not messages:
+                continue
+            if stage_supplied(row, stage):
+                row[stage["status"]] = "Fail"
+                note(row, "%s: %s" % (stage["label"], "; ".join(messages)))
+            else:
+                row[stage["status"]] = "Skipped"
+                note(row, "%s: not done - %s" % (stage["label"], "; ".join(messages)))
+
+    complete = [row for row in rows if not row["_problems"]]
+    partial = [row for row in rows if row["_problems"]]
+    log("[CHECK] tenant '%s': %d row(s) complete, %d row(s) missing something"
+        % (TENANT, len(complete), len(partial)))
     for i, row in enumerate(rows, 1):
         if row["_problems"]:
             log("  row %d (%s / %s): %s"
                 % (i, farmer_identity(row) or "no farmer",
                    text(row.get(COLUMN_ASSET_NAME)) or "no asset name",
-                   "; ".join(row["_problems"])))
+                   "; ".join(flatten_problems(row["_problems"]))))
 
     # ---- STEP 1: farmers (one per Farmer Code) ---------------------------
+    # Rows whose own farmer input is incomplete are out; a row kept out of the
+    # asset step for ITS own reason still gets its farmer here.
     groups = {}
-    for row in good:
-        groups.setdefault(farmer_key(row), []).append(row)
+    for row in rows:
+        if not row["Farmer Status"]:
+            groups.setdefault(farmer_key(row), []).append(row)
     leaders = [members[0] for members in groups.values()]
     if leaders:
         log("\n===== STEP 1: FARMER  (%d to create) =====" % len(leaders))
@@ -972,7 +1169,7 @@ def run_flow(client, rows, workers, steps=None):
                     note(member, "Farmer: %s" % message)
 
     # ---- STEP 2: assets ---------------------------------------------------
-    todo = _ready(good, "Farmer Status", "Asset Status")
+    todo = _ready(rows, "Farmer Status", "Asset Status")
     if todo:
         log("\n===== STEP 2: ASSET  (%d) =====" % len(todo))
         for row, (status, message) in zip(todo, in_parallel(
@@ -982,7 +1179,7 @@ def run_flow(client, rows, workers, steps=None):
                 note(row, "Asset: %s" % message)
 
     # ---- STEP 3: assign & validate ---------------------------------------
-    todo = _ready(good, "Asset Status", "Validate Status")
+    todo = _ready(rows, "Asset Status", "Validate Status")
     if todo:
         log("\n===== STEP 3: ASSIGN & VALIDATE  (%d) =====" % len(todo))
         for row, (status, message) in zip(todo, in_parallel(
@@ -992,10 +1189,8 @@ def run_flow(client, rows, workers, steps=None):
                 note(row, "Validate: %s" % message)
 
     # ---- STEP 4: area audit (optional) ------------------------------------
-    todo = _ready(good, "Validate Status", "Area Audit Status") if "areaAudit" in steps else []
-    if "areaAudit" not in steps:
-        for row in rows:
-            row["Area Audit Status"] = "Skipped"
+    # A step that is off, or whose Coordinates are missing, is already Skipped.
+    todo = _ready(rows, "Validate Status", "Area Audit Status") if "areaAudit" in steps else []
     if todo:
         log("\n===== STEP 4: AREA AUDIT  (%d) =====" % len(todo))
         for row, (status, message) in zip(todo, in_parallel(
@@ -1005,27 +1200,45 @@ def run_flow(client, rows, workers, steps=None):
                 note(row, "Area Audit: %s" % message)
 
     # ---- STEP 5: crop + date of sowing (optional) -------------------------
-    todo = _ready(good, "Validate Status", "Crop/DOS Status") if "cropDos" in steps else []
-    if "cropDos" not in steps:
+    # Two stages, ONE call: a row runs it for whichever halves are still open,
+    # so a row with a variety but no date still gets its variety.
+    todo = []
+    if "cropDos" in steps:
         for row in rows:
-            row["Crop/DOS Status"] = "Skipped"
+            open_stages = [s for s in CROP_DOS_STAGES if not row[s["status"]]]
+            if not open_stages:
+                continue
+            if row.get("Validate Status") != "Pass":
+                for stage in open_stages:
+                    row[stage["status"]] = "Skipped"
+                continue
+            row["_crop_dos_wanted"] = [s["key"] for s in open_stages]
+            todo.append(row)
     if todo:
         log("\n===== STEP 5: CROP & DATE OF SOWING  (%d) =====" % len(todo))
         for row, (status, message) in zip(todo, in_parallel(
                 lambda r: step_crop_dos(client, r), todo, workers)):
-            row["Crop/DOS Status"] = status
+            for stage in CROP_DOS_STAGES:
+                if stage["key"] in row.get("_crop_dos_wanted", []):
+                    row[stage["status"]] = status
+            row.pop("_crop_dos_wanted", None)
             if status != "Pass":
                 note(row, "Crop/DOS: %s" % message)
 
     # ---- overall verdict --------------------------------------------------
-    # A step that was not selected is 'Skipped' and must not fail the row.
-    required = ["Farmer Status", "Asset Status", "Validate Status"]
-    required += [s["status"] for s in OPTIONAL_STEPS if s["key"] in steps]
+    # Farmer, asset and validate ARE the row: if one of them did not pass there
+    # is nothing to finish later, so the row is a Fail. When all three passed
+    # but an optional step did not run, the row exists and only needs
+    # finishing: that is 'Partial', not a failure.
+    # A step that was not selected is 'Skipped' and never counts.
+    core = ["Farmer Status", "Asset Status", "Validate Status"]
+    optional = [status for step in OPTIONAL_STEPS if step["key"] in steps
+                for status in step["statuses"]]
     for row in rows:
         row.pop("_problems", None)
-        statuses = [row.get(c) for c in required]
-        all_ok = all(s == "Pass" for s in statuses)
-        row["Status"] = "Pass" if all_ok else "Fail"
+        core_ok = all(row.get(c) == "Pass" for c in core)
+        all_ok = core_ok and all(row.get(c) == "Pass" for c in optional)
+        row["Status"] = "Pass" if all_ok else ("Fail" if not core_ok else "Partial")
         messages = row.pop("_messages", [])
         row["Response"] = "; ".join(messages) if messages else (
             "Success" if all_ok else "Not completed")

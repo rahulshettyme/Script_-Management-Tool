@@ -474,6 +474,12 @@
             font-weight: 500;
         }
 
+        /* 'Partial' - the row was created, something optional was not done. */
+        .status-partial {
+            color: #b06000;
+            font-weight: 500;
+        }
+
         /* Remove unused styles */
 
         /* Two-Column Main Layout */
@@ -1255,6 +1261,10 @@
                 <div class="stat-item fail">
                     <span>❌ Fail:</span>
                     <strong id="fail-count">0</strong>
+                </div>
+                <div class="stat-item partial hidden" id="partial-stat">
+                    <span>⚠️ Partial:</span>
+                    <strong id="partial-count">0</strong>
                 </div>
                 <div class="stat-item time">
                     <span>⏱️ Time:</span>

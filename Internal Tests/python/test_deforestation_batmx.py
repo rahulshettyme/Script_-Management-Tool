@@ -145,23 +145,43 @@ class BatmxTenantTests(unittest.TestCase):
         self.assertEqual(out['Status'], 'Pass', out.get('Response'))
         self.assertIsNone(self.session.body('POST', '/api/farmers')['address']['sublocalityLevel2'])
 
-    def test_missing_mandatory_column_still_fails_the_row(self):
-        row = batmx_row(**{'Farmer Country': '', 'Asset Address': ''})
+    def test_only_the_formatted_address_is_mandatory(self):
+        """Of the address columns only the formatted address must be filled;
+        country, district and village may all be blank and are sent empty."""
+        row = batmx_row(**{'Farmer Country': '', 'Asset Country': '',
+                           'Farmer District': '', 'Farmer Village': '',
+                           'Asset District': '', 'Asset Village': ''})
         out = self.run_rows([row])[0]
-        self.assertEqual(self.session.calls, [])
+        self.assertEqual(out['Status'], 'Pass', out.get('Response'))
+        self.assertEqual(self.session.body('POST', '/api/farmers')['address']['country'], '')
+        self.assertEqual(self.session.body('POST', '/api/assets')['address']['country'], '')
+
+    def test_missing_formatted_address_fails_only_its_own_step(self):
+        row = batmx_row(**{'Asset Address': ''})
+        out = self.run_rows([row])[0]
+        self.assertEqual(out['Farmer Status'], 'Pass')      # the farmer is still created
+        self.assertEqual(out['Asset Status'], 'Fail')
+        self.assertEqual(self.session.count('POST', '/api/assets'), 0)
         self.assertEqual(out['Status'], 'Fail')
-        self.assertIn('Farmer Country is missing', out['Response'])
         self.assertIn('Asset Address is missing', out['Response'])
+
+    def test_missing_farmer_address_stops_the_whole_row(self):
+        out = self.run_rows([batmx_row(**{'Farmer Address': ''})])[0]
+        self.assertEqual(self.session.calls, [])
+        self.assertEqual(out['Farmer Status'], 'Fail')
+        self.assertEqual(out['Status'], 'Fail')
+        self.assertIn('Farmer Address is missing', out['Response'])
 
     def test_mandatory_and_optional_columns(self):
         self.assertEqual(
             [c['name'] for c in mod.SHEET_COLUMNS if not c['mandatory']],
-            ['Farmer District', 'Farmer Village', 'Asset District', 'Asset Village'])
-        for column in ['Farmer District', 'Farmer Village', 'Asset District', 'Asset Village']:
+            ['Farmer Country', 'Farmer District', 'Farmer Village',
+             'Asset Country', 'Asset District', 'Asset Village'])
+        for column in ['Farmer Country', 'Farmer District', 'Farmer Village',
+                       'Asset Country', 'Asset District', 'Asset Village']:
             self.assertNotIn(column, mod.MANDATORY_COLUMNS)
-        for column in ['Farmer Name', 'AssignedTo User ID', 'Farmer Address', 'Farmer Country',
-                       'Asset Name', 'Declared Area', 'Asset Address',
-                       'Asset Country', 'Project ID']:
+        for column in ['Farmer Name', 'AssignedTo User ID', 'Farmer Address',
+                       'Asset Name', 'Declared Area', 'Asset Address', 'Project ID']:
             self.assertIn(column, mod.MANDATORY_COLUMNS)
 
     # -- 3. the farmer key -----------------------------------------------
@@ -251,14 +271,16 @@ class BatmxTenantTests(unittest.TestCase):
     def test_optional_steps_behave_as_in_every_variant(self):
         out = self.run_rows([batmx_row()])[0]
         self.assertEqual(out['Area Audit Status'], 'Skipped')
-        self.assertEqual(out['Crop/DOS Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
         self.assertEqual(out['Status'], 'Pass')
 
         self.setUp()
         row = batmx_row(Coordinates='[[[77.10,12.90],[77.11,12.90],[77.11,12.91],[77.10,12.91],[77.10,12.90]]]')
         out = self.run_rows([row], steps=('areaAudit',))[0]
         self.assertEqual(out['Area Audit Status'], 'Pass', out.get('Response'))
-        self.assertEqual(out['Crop/DOS Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
 
     # -- 5. registry agreement -------------------------------------------
     def test_registry_variant_matches_this_script(self):

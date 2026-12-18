@@ -86,7 +86,13 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 - Dynamic UI (`outputConfig.isDynamicUI`): columns from `uiMapping[].colName`; otherwise legacy columns
   Row/Name/Code/Status/Response.
 - `evaluateRowStatus`: `passCriteria` if set, else `Status` pass/success/true/passed. Counters treat
-  anything not pass as fail.
+  anything not pass as fail - **except the exact value `Partial`**, which is a third outcome: the row
+  was created and a step it asked for did not run. It is counted in its own amber badge
+  (`#partial-stat`, hidden while the count is 0), coloured `.status-partial`, and excluded from the
+  fail count. A script that never returns `Partial` is completely unaffected: the badge never shows
+  and `pass + fail` is still every row. The audit record folds partial rows back into its
+  `failCount` so `/api/audit/record` keeps its old meaning ("rows that did not fully pass") and the
+  backend needs no change. First used by `Deforestation Data Creation`.
 - Excel export `_getOrderedSheet` drops `Status`, `Response`, `Name`, `Code` (any case) **unless the script
   declares them**: input columns (`columns`), registry `outputColumns`, or `outputConfig.excelMapping[].colName`
   (read at export time, so a live-meta `outputConfig` override counts). Column order: input → declared output
@@ -113,6 +119,7 @@ script.js renders rows progressively → pass/fail counters → filter → Excel
 | E11 | Group-by / GDPR UI elements referenced in script.js do not exist in the page (dead code). |
 | E12 | Consent threshold uses full file row count (`> 10`), not rows after Start Row. |
 | E13 | **A run is driven by the page, not the server.** Each batch is dispatched only after the previous one answers, so if the machine sleeps the run stops, and a batch already sent can create its data while its result is lost. The page therefore holds a **screen wake lock** for the length of a run (below). The lock cannot survive the tab being hidden - the browser releases it and the page takes it again on return - so a long run minimised in the background is still exposed. |
+| E15 | The results filter treats a `Partial` row as "not passed", so filtering by failed rows includes them. That is deliberate - they are the rows that still need action - but it means the filter's count and the amber badge do not agree. |
 | E14 | Embedded in Meta Console the iframe is as tall as its content and the OUTER page scrolls, so `position: fixed` pins to the whole embedded page, not to what the user sees. Any new dialog must be anchored the way the consent dialog is (`showConsentModal`), or it will open off screen. |
 
 ### Screen wake lock (`script.js`)
@@ -132,6 +139,10 @@ height) and the box is placed just above the button that opened it, which is on 
 See caveat E14.
 
 ## 7. Change log (tool changes affecting execution)
+- 2026-12-18 - `evaluateRowStatus` learned the third outcome `Partial`, with its own counter, badge
+  and colour, so a script can report "created, but something optional is missing" without it
+  reading as a failure. Opt-in by the status value alone; no registry key, and no existing script
+  returns it. Covered by `Internal Tests/js/partial_status.test.js` (32 checks).
 - 2026-12-17 - Screen wake lock held for the length of a run (caveat E13), and the bulk-execution
   consent dialog is now anchored to its trigger when the page is embedded: it was opening near the
   top of the iframe, so a user scrolled further down saw only a dimmed page (caveat E14). Covered by

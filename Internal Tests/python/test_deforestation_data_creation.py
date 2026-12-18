@@ -254,30 +254,121 @@ class DeforestationDefaultTests(unittest.TestCase):
         self.assertIsNone(self.session.body('POST', '/api/farmers')['address'])
         self.assertIsNone(self.session.body('POST', '/api/assets')['address'])
 
-    # -- 2. mandatory column guard ---------------------------------------
-    def test_incomplete_row_creates_nothing_and_names_every_problem(self):
-        row = good_row(**{'Farmer Code': '', 'Project ID': '', 'Variety ID': '',
-                          'Phone Number': '9876500001'})
+    # -- 2. per-step guard: a missing value stops ITS OWN step only -------
+    def test_missing_farmer_value_stops_the_whole_row(self):
+        """The farmer is the row: without it there is nothing to create."""
+        row = good_row(**{'Farmer Code': '', 'Phone Number': '9876500001'})
         out = self.run_rows([row])[0]
 
         self.assertEqual(self.session.calls, [])
+        self.assertEqual(out['Farmer Status'], 'Fail')
+        for column in ['Asset Status', 'Validate Status', 'Area Audit Status',
+                       'Crop Status', 'DOS Status']:
+            self.assertEqual(out[column], 'Skipped', column)
         self.assertEqual(out['Status'], 'Fail')
-        for column in mod.STATUS_COLUMNS:
-            self.assertEqual(out[column], 'Skipped')
         self.assertIn('Farmer Code is missing', out['Response'])
+        self.assertIn('Phone Number must look like', out['Response'])
+
+    def test_missing_asset_value_still_creates_the_farmer(self):
+        """Asset details missing -> add the farmer, skip the asset and the rest."""
+        out = self.run_rows([good_row(**{'Asset Name': '', 'Soil Type': '',
+                                         'Irrigation Type': '', 'Declared Area': ''})])[0]
+        self.assertEqual(out['Farmer Status'], 'Pass')
+        self.assertTrue(out['Farmer ID'])
+        self.assertEqual(out['Asset Status'], 'Fail')
+        self.assertEqual(out['Validate Status'], 'Skipped')
+        self.assertEqual(out['Area Audit Status'], 'Skipped')
+        self.assertEqual(out['Status'], 'Fail')
+        self.assertEqual(self.session.count('POST', '/api/farmers'), 1)
+        self.assertEqual(self.session.count('POST', '/api/assets'), 0)
+        self.assertIn('Asset Name is missing', out['Response'])
+
+    def test_half_filled_asset_is_failed_without_any_call(self):
+        """Some asset cells filled, some not: a data mistake, not an omission.
+        It is failed with our own message and the API is never called."""
+        out = self.run_rows([good_row(**{'Declared Area': ''})])[0]
+        self.assertEqual(out['Farmer Status'], 'Pass')
+        self.assertEqual(out['Asset Status'], 'Fail')
+        self.assertEqual(self.session.count('POST', '/api/assets'), 0)
+        self.assertIn('Declared Area is missing', out['Response'])
+
+    def test_missing_project_id_still_creates_farmer_and_asset(self):
+        out = self.run_rows([good_row(**{'Project ID': ''})])[0]
+        self.assertEqual(out['Farmer Status'], 'Pass')
+        self.assertEqual(out['Asset Status'], 'Pass')
+        self.assertTrue(out['Asset ID'])
+        self.assertEqual(out['Validate Status'], 'Fail')
+        self.assertEqual(out['Area Audit Status'], 'Skipped')
+        self.assertEqual(out['Status'], 'Fail')
         self.assertIn('Project ID is missing', out['Response'])
-        self.assertIn('Variety ID is missing', out['Response'])
-        self.assertIn("Phone Number must look like", out['Response'])
 
-    def test_bad_coordinates_caught_before_any_call(self):
+    def test_missing_coordinates_skips_only_the_area_audit(self):
+        out = self.run_rows([good_row(Coordinates='')])[0]
+        self.assertEqual(out['Validate Status'], 'Pass')
+        self.assertEqual(out['Area Audit Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Pass')
+        self.assertEqual(out['DOS Status'], 'Pass')
+        self.assertEqual(out['Status'], 'Partial')
+        self.assertIn('Coordinates not provided', out['Response'])
+        self.assertIsNone(self.session.body('PUT', '/area-audit'))
+        self.assertIsNotNone(self.session.body_exact('PUT', '/croppable-areas'))
+
+    def test_missing_variety_still_sets_the_date_of_sowing(self):
+        out = self.run_rows([good_row(**{'Variety ID': ''})])[0]
+        self.assertEqual(out['Area Audit Status'], 'Pass')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Pass')
+        self.assertEqual(out['Status'], 'Partial')
+        ca = self.session.body_exact('PUT', '/croppable-areas')
+        self.assertEqual(ca['sowingDate'], '2026-01-15T00:00:00.000+0000')
+        self.assertNotIn('varietyId', ca)
+        self.assertIn('Variety ID not provided', out['Response'])
+
+    def test_missing_date_of_sowing_still_sets_the_variety(self):
+        out = self.run_rows([good_row(**{'Date of Sowing (YYYY-MM-DD)': ''})])[0]
+        self.assertEqual(out['Area Audit Status'], 'Pass')
+        self.assertEqual(out['Crop Status'], 'Pass')
+        self.assertEqual(out['DOS Status'], 'Skipped')
+        self.assertEqual(out['Status'], 'Partial')
+        ca = self.session.body_exact('PUT', '/croppable-areas')
+        self.assertEqual(ca['varietyId'], 3500001)
+        self.assertNotIn('sowingDate', ca)
+
+    def test_neither_variety_nor_date_makes_no_call(self):
+        out = self.run_rows([good_row(**{'Variety ID': '',
+                                         'Date of Sowing (YYYY-MM-DD)': ''})])[0]
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
+        self.assertEqual(out['Status'], 'Partial')
+        self.assertIsNone(self.session.body_exact('PUT', '/croppable-areas'))
+
+    def test_bad_coordinates_fail_only_the_area_audit(self):
+        """A value that IS there but cannot be used is a Fail, not a skip - and
+        the step is still never attempted."""
         out = self.run_rows([good_row(Coordinates='not json')])[0]
-        self.assertEqual(self.session.calls, [])
+        self.assertEqual(out['Area Audit Status'], 'Fail')
+        self.assertEqual(out['Farmer Status'], 'Pass')
+        self.assertEqual(out['Asset Status'], 'Pass')
+        self.assertEqual(out['Crop Status'], 'Pass')
+        self.assertEqual(out['Status'], 'Partial')
         self.assertIn('Coordinates is not valid JSON', out['Response'])
+        self.assertIsNone(self.session.body('PUT', '/area-audit'))
 
-    def test_bad_date_caught_before_any_call(self):
+    def test_bad_date_fails_only_the_date_of_sowing(self):
         out = self.run_rows([good_row(**{'Date of Sowing (YYYY-MM-DD)': '31st Jan'})])[0]
-        self.assertEqual(self.session.calls, [])
+        self.assertEqual(out['DOS Status'], 'Fail')
+        self.assertEqual(out['Crop Status'], 'Pass')
+        self.assertEqual(out['Area Audit Status'], 'Pass')
+        self.assertEqual(out['Status'], 'Partial')
         self.assertIn('is not a usable date', out['Response'])
+        ca = self.session.body_exact('PUT', '/croppable-areas')
+        self.assertEqual(ca['varietyId'], 3500001)
+        self.assertNotIn('sowingDate', ca)
+
+    def test_a_complete_row_is_never_partial(self):
+        out = self.run_rows([good_row()])[0]
+        self.assertEqual(out['Status'], 'Pass')
+        self.assertEqual(out['Response'], 'Success')
 
     # -- 3. farmer de-duplication ----------------------------------------
     def test_same_farmer_code_creates_one_farmer(self):
@@ -296,7 +387,8 @@ class DeforestationDefaultTests(unittest.TestCase):
         self.assertEqual(out['Asset Status'], 'Fail')
         self.assertEqual(out['Validate Status'], 'Skipped')
         self.assertEqual(out['Area Audit Status'], 'Skipped')
-        self.assertEqual(out['Crop/DOS Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
         self.assertEqual(out['Status'], 'Fail')
         self.assertEqual(out['Response'], 'Asset: Failed to create asset: HTTP 400: asset exists')
 
@@ -304,6 +396,45 @@ class DeforestationDefaultTests(unittest.TestCase):
         out = self.run_rows([good_row(**{'Soil Type': 'Moon Dust'})])[0]
         self.assertEqual(out['Asset Status'], 'Fail')
         self.assertIn("Soil Type 'Moon Dust' not found", out['Response'])
+
+    def test_coordinates_accept_a_space_separated_ring(self):
+        """Several tenants export the boundary as ONE ring with the points
+        separated by spaces and lon/lat by a comma. That is not JSON, so it has
+        to be read separately."""
+        cell = ("[[-105.24630833333,21.869955555556 -105.24604166667,21.869097222222 "
+                "-105.24565,21.868186111111 -105.24283888889,21.869586111111 "
+                "-105.244925,21.872313888889 -105.24558888889,21.871675 "
+                "-105.24543055556,21.870075 -105.24630833333,21.869955555556]]")
+        payload, error = mod.parse_coordinates(cell)
+        self.assertIsNone(error)
+        geometry = payload['features'][0]['geometry']
+        self.assertEqual(geometry['type'], 'MultiPolygon')
+        ring = geometry['coordinates'][0][0]
+        self.assertEqual(len(ring), 8)
+        self.assertEqual(ring[0], [-105.24630833333, 21.869955555556])
+        self.assertEqual(ring[0], ring[-1], 'the ring stays closed')
+
+    def test_an_open_space_separated_ring_is_closed(self):
+        payload, error = mod.parse_coordinates('[[1,2 3,4 5,6]]')
+        self.assertIsNone(error)
+        ring = payload['features'][0]['geometry']['coordinates'][0][0]
+        self.assertEqual(ring, [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [1.0, 2.0]])
+
+    def test_space_separated_ring_without_brackets(self):
+        payload, error = mod.parse_coordinates('1,2 3,4 5,6 1,2')
+        self.assertIsNone(error)
+        self.assertEqual(len(payload['features'][0]['geometry']['coordinates'][0][0]), 4)
+
+    def test_json_coordinates_still_work_exactly_as_before(self):
+        payload, error = mod.parse_coordinates('[[[1,2],[3,4],[5,6],[1,2]]]')
+        self.assertIsNone(error)
+        self.assertEqual(payload['features'][0]['geometry']['coordinates'],
+                         [[[[1, 2], [3, 4], [5, 6], [1, 2]]]])
+
+    def test_rubbish_coordinates_still_fail(self):
+        for junk in ['not coordinates', '[[1,2 3]]', '[[1,2 x,y]]', '[[1,2]]', '[[]]', '']:
+            _, error = mod.parse_coordinates(junk)
+            self.assertIsNotNone(error, repr(junk))
 
     def test_date_of_sowing_accepts_what_excel_hands_over(self):
         """A date cell reaches the script as an Excel serial number, not as text:
@@ -325,13 +456,15 @@ class DeforestationDefaultTests(unittest.TestCase):
     def test_variety_id_must_be_numeric(self):
         """The variety id is taken from the sheet as-is; there is no lookup by name."""
         out = self.run_rows([good_row(**{'Variety ID': 'RS EY System'})])[0]
-        self.assertEqual(self.session.calls, [])
-        self.assertEqual(out['Status'], 'Fail')
+        self.assertEqual(out['Crop Status'], 'Fail')
+        self.assertEqual(out['DOS Status'], 'Pass')
+        self.assertEqual(out['Status'], 'Partial')
         self.assertIn('Variety ID must be the numeric variety id', out['Response'])
+        self.assertNotIn('varietyId', self.session.body_exact('PUT', '/croppable-areas'))
 
     def test_variety_id_reaches_the_ca_without_a_lookup(self):
         out = self.run_rows([good_row(**{'Variety ID': 4242})])[0]
-        self.assertEqual(out['Crop/DOS Status'], 'Pass', out.get('Response'))
+        self.assertEqual(out['Crop Status'], 'Pass', out.get('Response'))
         self.assertEqual(self.session.body_exact('PUT', '/croppable-areas')['varietyId'], 4242)
         self.assertFalse([c for c in self.session.calls if 'crops/details/filter' in c[1]],
                          'no variety lookup call is made any more')
@@ -447,7 +580,8 @@ class DeforestationDefaultTests(unittest.TestCase):
         self.assertEqual(out['Asset Status'], 'Pass')
         self.assertEqual(out['Validate Status'], 'Pass')
         self.assertEqual(out['Area Audit Status'], 'Skipped')
-        self.assertEqual(out['Crop/DOS Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
         self.assertEqual(out['Status'], 'Pass')
         self.assertEqual(out['Response'], 'Success')
         self.assertIsNone(self.session.body('POST', 'geojson/area'))
@@ -462,7 +596,8 @@ class DeforestationDefaultTests(unittest.TestCase):
         out = mod.run_flow(self.client, [row], 1)[0]
         self.assertEqual(out['Status'], 'Pass', out.get('Response'))
         self.assertEqual(out['Area Audit Status'], 'Skipped')
-        self.assertEqual(out['Crop/DOS Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
 
     def test_unselected_step_columns_are_not_mandatory(self):
         self.assertEqual(mod.mandatory_columns(set()),
@@ -473,18 +608,24 @@ class DeforestationDefaultTests(unittest.TestCase):
         self.assertIn('Date of Sowing (YYYY-MM-DD)', mod.mandatory_columns({'cropDos'}))
         self.assertEqual(mod.mandatory_columns({'areaAudit', 'cropDos'}), mod.MANDATORY_COLUMNS)
 
-    def test_selected_step_columns_are_mandatory_again(self):
+    def test_selected_step_with_no_column_in_the_sheet_still_creates_the_row(self):
+        """The Coordinates column itself is absent while Area Audit is ticked:
+        the chain still runs and the row is Partial, not thrown away."""
         row = good_row()
         del row['Coordinates']
         out = mod.run_flow(self.client, [row], 1, {'areaAudit'})[0]
-        self.assertEqual(self.session.calls, [])
-        self.assertIn('Coordinates is missing', out['Response'])
-        self.assertEqual(out['Status'], 'Fail')
+        self.assertEqual(out['Farmer Status'], 'Pass')
+        self.assertEqual(out['Asset Status'], 'Pass')
+        self.assertEqual(out['Validate Status'], 'Pass')
+        self.assertEqual(out['Area Audit Status'], 'Skipped')
+        self.assertIn('Coordinates not provided', out['Response'])
+        self.assertEqual(out['Status'], 'Partial')
 
     def test_only_area_audit_selected(self):
         out = mod.run_flow(self.client, [good_row()], 1, {'areaAudit'})[0]
         self.assertEqual(out['Area Audit Status'], 'Pass')
-        self.assertEqual(out['Crop/DOS Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
         self.assertEqual(out['Status'], 'Pass')
         self.assertIsNotNone(self.session.body('PUT', '/area-audit'))
         self.assertIsNone(self.session.body_exact('PUT', '/croppable-areas'))
@@ -492,7 +633,8 @@ class DeforestationDefaultTests(unittest.TestCase):
     def test_only_crop_dos_selected(self):
         out = mod.run_flow(self.client, [good_row()], 1, {'cropDos'})[0]
         self.assertEqual(out['Area Audit Status'], 'Skipped')
-        self.assertEqual(out['Crop/DOS Status'], 'Pass')
+        self.assertEqual(out['Crop Status'], 'Pass')
+        self.assertEqual(out['DOS Status'], 'Pass')
         self.assertEqual(out['Status'], 'Pass')
         self.assertIsNone(self.session.body('PUT', '/area-audit'))
         self.assertIsNotNone(self.session.body_exact('PUT', '/croppable-areas'))
@@ -528,7 +670,8 @@ class DeforestationDefaultTests(unittest.TestCase):
         finally:
             mod.Client = original
         self.assertEqual(out['Area Audit Status'], 'Pass')
-        self.assertEqual(out['Crop/DOS Status'], 'Skipped')
+        self.assertEqual(out['Crop Status'], 'Skipped')
+        self.assertEqual(out['DOS Status'], 'Skipped')
         self.assertEqual(out['Status'], 'Pass')
 
     def test_registry_declares_the_same_optional_steps(self):
@@ -539,7 +682,7 @@ class DeforestationDefaultTests(unittest.TestCase):
         self.assertEqual(sorted(declared), sorted(s['key'] for s in mod.OPTIONAL_STEPS))
         for step in mod.OPTIONAL_STEPS:
             self.assertEqual(declared[step['key']]['columns'], step['columns'])
-            self.assertEqual(declared[step['key']]['statusColumn'], step['status'])
+            self.assertEqual(declared[step['key']]['statusColumns'], step['statuses'])
 
 
 if __name__ == '__main__':
