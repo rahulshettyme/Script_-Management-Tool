@@ -19,7 +19,12 @@ INCLUDE_PATHS = [
     "Manager",          # Whole folder (filtered inside)
     "Converted Scripts",# Whole folder (filtered inside)
     "components",       # Whole folder
-    "operations"        # Whole folder (Operations dropdown: Translation, ...)
+    # Whole folder (Operations dropdown). Sub-folders shipped today:
+    #   translation/            Translation (all users)
+    #   action_feedback_config/ Action and Feedback Configuration (admin only)
+    # A new operation needs no change here; internal folders (SOP, Internal Tests, .claude)
+    # are not whitelisted and therefore never published.
+    "operations"
 ]
 
 DEFAULT_TARGETS = [
