@@ -1,5 +1,5 @@
 // =============================================================================
-// Action and Feedback Configuration — backend routes (admin-only operation).
+// Actions Configuration — backend routes (admin-only operation).
 //
 // Ported from the reference Health Actions admin server (PLAN-TYPES-AND-CROP-VARIETIES-REFERENCE.md,
 // section 18). The browser never calls Cropin farm / gallery / storage hosts directly: it calls this

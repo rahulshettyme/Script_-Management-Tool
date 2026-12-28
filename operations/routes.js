@@ -9,6 +9,6 @@ const { registerActionFeedbackConfigRoutes } = require('./action_feedback_config
 
 module.exports = function registerOperationRoutes(app, audit) {
     registerTranslationRoutes(app, audit);
-    // Action and Feedback Configuration (admin only): its own routes, no shared state.
+    // Actions Configuration (admin only): its own routes, no shared state.
     registerActionFeedbackConfigRoutes(app);
 };

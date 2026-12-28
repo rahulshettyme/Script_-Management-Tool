@@ -1,6 +1,6 @@
 // Internal regression test (not deployed). Run from project root:
 //   node "Internal Tests/js/operations_action_feedback_config.test.js"
-// Operation "Action and Feedback Configuration" (operations/action_feedback_config/). Offline: no browser,
+// Operation "Actions Configuration" (operations/action_feedback_config/). Offline: no browser,
 // no Cropin calls.
 //  1. Switcher  - the option is admin-only (only meta-admin), Script Execution stays the default, and the
 //                 operation lazy-loads exactly like Translation.
@@ -71,7 +71,7 @@ const BASE = '/api/operations/action-feedback-config';
     const e = switcherEnv();
     const ops = e.ctx.QAOpsOperations;
     eq(e.select.value, 'script_execution', 'starts on Script Execution');
-    ok(e.options[OP].hidden && e.options[OP].disabled, 'no role -> Action and Feedback Configuration hidden');
+    ok(e.options[OP].hidden && e.options[OP].disabled, 'no role -> Actions Configuration hidden');
     eq(ops.selectOperation(OP), false, 'no role -> cannot select the admin-only operation');
     eq(ops.getCurrent(), 'script_execution', 'no role -> still on Script Execution');
     eq(e.aFrame.getAttribute('src'), null, 'no role -> operation page never loaded');
@@ -194,7 +194,7 @@ const BASE = '/api/operations/action-feedback-config';
 
   // ------------------------------------------------------------------ 4. page wiring + files
   const page = read('createbulkdata.html');
-  ok(/<option value="action_feedback_config" hidden disabled>Action and Feedback Configuration<\/option>/.test(page),
+  ok(/<option value="action_feedback_config" hidden disabled>Actions Configuration<\/option>/.test(page),
     'the dropdown option is present and hidden by default');
   ok(page.includes('id="operation-view-action-feedback-config"') && page.includes('id="action-feedback-config-frame"'),
     'the operation view container and iframe are present');
@@ -202,10 +202,30 @@ const BASE = '/api/operations/action-feedback-config';
     'Script Execution is still the default option');
   ok(page.includes('<option value="translation">Translation</option>'), 'the Translation option is untouched');
 
+  // ------------------------------------------------------------------ 4b. crop-stage day ranges
+  // The real helper out of the page script: a stage runs until the day before the next SR stage starts.
+  const pageSrcForFn = read(`operations/${OP}/${OP}.js`);
+  const fnSrc = (pageSrcForFn.match(/function dayRangeLabel\(days, nextDays\) \{[\s\S]*?\n    \}/) || [])[0];
+  ok(!!fnSrc, 'dayRangeLabel() found in the page script');
+  const dayRangeLabel = new Function(`${fnSrc}; return dayRangeLabel;`)();
+  // SR example for variety 3424001: Emergence 26, Tuber Initiation 44, Tuber Bulking 76
+  eq(dayRangeLabel(26, 44), 'Day 26 to 43 after sowing', 'first stage ends the day before the next starts');
+  eq(dayRangeLabel(44, 76), 'Day 44 to 75 after sowing', 'middle stage shows a range');
+  eq(dayRangeLabel(76, undefined), 'Day 76 after sowing', 'the last stage has no end day');
+  eq(dayRangeLabel(76, null), 'Day 76 after sowing', 'a successor without a day gives no end day');
+  eq(dayRangeLabel(30, 30), 'Day 30 after sowing', 'a successor starting the same day gives no range');
+  eq(dayRangeLabel(30, 20), 'Day 30 after sowing', 'an out-of-order successor gives no range');
+  eq(dayRangeLabel(null, 44), '', 'a stage without a day shows nothing');
+  eq(dayRangeLabel(0, 26), 'Day 0 to 25 after sowing', 'day 0 is a real start day, not "missing"');
+  ok(/nextDays\[k\] = next\.days/.test(pageSrcForFn), 'the end day comes from the next SR stage, in GDD order');
+
   const html = read(`operations/${OP}/${OP}.html`);
   ok(html.includes(`${OP}_bridge.js`) && html.indexOf(`${OP}_bridge.js`) < html.indexOf(`${OP}.js"`),
     'the bridge loads before the page script');
   ok(html.includes('id="afc-no-access"') && html.includes('id="afc-shell"'), 'the page has an admin-only access gate');
+  ok(/<button data-nav="crops">Action configuration<\/button>/.test(html), 'the variety tab is named "Action configuration"');
+  ok(!/Crop Varieties/.test(html), 'the old "Crop Varieties" label is gone');
+  ok(/<title>Actions Configuration /.test(html), 'the page title uses the new operation name');
 
   const files = [`operations/${OP}/${OP}.html`, `operations/${OP}/${OP}.js`,
     `operations/${OP}/${OP}_bridge.js`, `operations/${OP}/${OP}_routes.js`];

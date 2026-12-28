@@ -1,5 +1,5 @@
 // =============================================================================
-// QA-Ops Workbench -> Action and Feedback Configuration bridge (runs INSIDE the operation iframe).
+// QA-Ops Workbench -> Actions Configuration bridge (runs INSIDE the operation iframe).
 // Loaded BEFORE action_feedback_config.js. It adds, without changing the page's own behaviour:
 //   1. Role access : the WHOLE operation is admin-only (role "meta-admin"). A non-admin sees a
 //                    "no access" screen, the page's session is cleared and no Cropin call is made.

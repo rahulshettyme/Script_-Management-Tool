@@ -1,4 +1,4 @@
-# Action and Feedback Configuration SOP (admin-only operation)
+# Actions Configuration SOP (admin-only operation)
 
 Audited against code on 2026-12-28. Files: `operations/action_feedback_config/` (all four files),
 `operations/operation_switcher.js` (`OPERATIONS` entry + admin-only option), `operations/routes.js` (one
@@ -13,13 +13,20 @@ The general rules for the Operations dropdown and for roles are in [TRANSLATION_
 
 ## 1. What it is
 
-Dropdown entry **Action and Feedback Configuration** (`createbulkdata.html` → `#operation-select` →
+Dropdown entry **Actions Configuration** (`createbulkdata.html` → `#operation-select` →
 `value="action_feedback_config"`). It configures **Health Actions** on a tenant:
 
 | Screen | What it does |
 |---|---|
 | **Action Plan Types** | The forms a field user fills when doing an action — plan types with `planTypeAction: "ACTION"`. List (Active / Archived / All), create, archive. |
-| **Crop Varieties** | Per variety, a matrix of SR crop stages × indicators (Germination, Crop Vigor, Crop Water Stress, Crop Nutrition) × status (Critical, Sub-Optimal). Each cell holds up to two actions. Configure one cell, bulk create from Excel, or delete all actions of the variety. |
+| **Action configuration** (tab) | Per variety, a matrix of SR crop stages × indicators (Germination, Crop Vigor, Crop Water Stress, Crop Nutrition) × status (Critical, Sub-Optimal). Each cell holds up to two actions. Configure one cell, bulk create from Excel, or delete all actions of the variety. |
+
+**Crop stage rows.** The rows come from SR (`GET api/health-actions/varieties/<id>/crop-stages`), in GDD
+order. SR gives each stage the day after sowing it **starts** on; a stage runs until the day before the next
+one starts, so SR days `[26, 44, 76]` are shown as "Day 26 to 43 after sowing", "Day 44 to 75 after sowing"
+and "Day 76 after sowing" (the **last stage has no end day**). A stage whose successor has no `days`, or
+whose successor does not start later, also shows no end day. `dayRangeLabel()` in
+`action_feedback_config.js` is the single place this is formatted, and the regression test calls it directly.
 
 Crop health cards turn these actions into open tasks on a plot. Creating, archiving and deleting change **real
 tenant data** — test on QA first.
@@ -105,3 +112,4 @@ So the operation can never edit or delete a normal (non Health Action) plan or p
 | Date | Change |
 |---|---|
 | 2026-12-28 | Operation added (admin-only), ported from the Health Actions admin reference tool. |
+| 2026-12-28 | Renamed to **Actions Configuration**; the Crop Varieties tab is now **Action configuration**; crop-stage rows show a day range ("Day 26 to 43 after sowing") instead of only the start day. |

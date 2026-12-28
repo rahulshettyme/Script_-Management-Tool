@@ -11,7 +11,7 @@ DST_BASE = r'C:\Users\rahul.shetty\Documents\Important\AntiGravity\Cropin Cloud 
 # Folders to sync (Whole directories)
 # 'operations' = Operations dropdown features, whole folder - see PROJECT_RULES.md
 #   operations/translation/           Translation (all users)
-#   operations/action_feedback_config/ Action and Feedback Configuration (admin only)
+#   operations/action_feedback_config/ Actions Configuration (admin only)
 # A new operation needs NO change here: it is a new sub-folder of operations/.
 # Internal-only folders (SOP/, Internal Tests/, .claude/) are deliberately NOT listed and never deployed.
 FOLDERS = ['backend', 'System', 'Converted Scripts', 'components', 'operations']

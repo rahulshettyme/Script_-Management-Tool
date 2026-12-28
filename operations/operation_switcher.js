@@ -27,7 +27,7 @@
         },
         // Admin-only: the option itself is hidden for everyone but the admin role.
         action_feedback_config: {
-            label: 'Action and Feedback Configuration',
+            label: 'Actions Configuration',
             adminOnly: true,
             viewId: 'operation-view-action-feedback-config',
             frameId: 'action-feedback-config-frame',

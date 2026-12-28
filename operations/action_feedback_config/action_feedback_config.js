@@ -1,11 +1,11 @@
 // =============================================================================
-// Action and Feedback Configuration — page logic (admin-only operation).
+// Actions Configuration — page logic (admin-only operation).
 //
 // Two screens, as in the Health Actions admin reference
 // (PLAN-TYPES-AND-CROP-VARIETIES-REFERENCE.md, section 19):
 //   • Action Plan Types — the forms a field user fills when doing an action (ACTION plan types).
-//   • Crop Varieties    — per variety, a matrix of SR crop stages × indicators × status; each cell
-//                         holds up to two actions (Critical, Sub-Optimal).
+//   • Action configuration — per variety, a matrix of SR crop stages × indicators × status; each cell
+//                            holds up to two actions (Critical, Sub-Optimal).
 //
 // Differences from the reference, for this workbench:
 //   • Login is the same tenant + username + password Cropin SSO login the Translation operation uses
@@ -431,7 +431,7 @@
     });
 
     // ================= matrix =================
-    let srStages = { names: null, days: {}, note: '' };
+    let srStages = { names: null, days: {}, nextDays: {}, note: '' };
     const FALLBACK = 'only stages that already have actions are shown';
     const NO_SR_MAPPING = "This variety's crop has no SR crop mapping. Please do the mapping; once it is mapped, actions can be created.";
 
@@ -461,14 +461,22 @@
         try {
             const { data } = await api('GET', `api/health-actions/varieties/${variety.id}/crop-stages`);
             const list = ((data && data.stages) || []).filter(s => s.gddCropStageName);
-            const days = {};
-            list.forEach(s => { if (s.days != null) days[key(s.gddCropStageName)] = s.days; });
+            // SR returns the stages in GDD order, each with the day after sowing it STARTS on. A stage runs
+            // until the next one starts, so its end day comes from its successor (dayRangeLabel below).
+            const days = {}, nextDays = {};
+            list.forEach((s, i) => {
+                if (s.days == null) return;
+                const k = key(s.gddCropStageName);
+                days[k] = s.days;
+                const next = list[i + 1];
+                if (next && next.days != null) nextDays[k] = next.days;
+            });
             return list.length
-                ? { names: list.map(s => s.gddCropStageName), days, note: `Crop stages from SR (crop ${data.srCropId}), in GDD order.` }
-                : { names: null, days: {}, note: `${(data && data.message) || 'No SR crop stages'}; ${FALLBACK}.` };
+                ? { names: list.map(s => s.gddCropStageName), days, nextDays, note: `Crop stages from SR (crop ${data.srCropId}), in GDD order.` }
+                : { names: null, days: {}, nextDays: {}, note: `${(data && data.message) || 'No SR crop stages'}; ${FALLBACK}.` };
         } catch (e) {
             return {
-                names: null, days: {}, note: e.status === 404 || e.status === 405
+                names: null, days: {}, nextDays: {}, note: e.status === 404 || e.status === 405
                     ? `The SR crop stages API is not deployed on ${envLabel(session.env)} farm services yet; ${FALLBACK}.`
                     : `SR crop stages unavailable (${e.message}); ${FALLBACK}.`
             };
@@ -492,6 +500,16 @@
     const isSrStage = stage => !!srStages.names && srStages.names.some(n => key(n) === key(stage));
     const notInSr = stage => !isSrStage(stage);
     const stageDays = stage => srStages.days[key(stage)];
+    const stageNextDays = stage => srStages.nextDays[key(stage)];
+    // Row label under the stage name. A stage starts on `days` and runs until the day before the next SR
+    // stage starts, so SR [26, 44, 76] reads "Day 26 to 43", "Day 44 to 75", "Day 76". The last stage (and
+    // any stage whose successor has no day) has no end day. Self-contained: the regression test calls it.
+    function dayRangeLabel(days, nextDays) {
+        if (days == null) return '';
+        return (nextDays != null && nextDays > days)
+            ? `Day ${days} to ${nextDays - 1} after sowing`
+            : `Day ${days} after sowing`;
+    }
 
     function renderMatrix() {
         const list = stages();
@@ -518,8 +536,8 @@
                     : `<div class="act missing">${s.ico}<div>Not set<small>${s.label}</small></div></div>`).join('')}</div></td>`;
             }).join('');
             const status = setCount === INDICATORS.length * 2 ? 'Configured' : setCount ? 'Partial' : 'Not Set';
-            const d = stageDays(stage);
-            return `<tr><td class="stage">${esc(stage)}${d != null ? `<div class="small muted" style="text-transform:none; font-weight:400; margin-top:4px">Day ${esc(d)} after sowing</div>` : ''}${notInSr(stage) ? '<div class="small err" style="text-transform:none; font-weight:400; margin-top:4px">Not in SR\'s crop stages: delete or keep its actions; no new ones</div>' : ''}</td>${cells}<td class="status st-${status.replace(' ', '')}">${status}</td></tr>`;
+            const dayLabel = dayRangeLabel(stageDays(stage), stageNextDays(stage));
+            return `<tr><td class="stage">${esc(stage)}${dayLabel ? `<div class="small muted" style="text-transform:none; font-weight:400; margin-top:4px">${esc(dayLabel)}</div>` : ''}${notInSr(stage) ? '<div class="small err" style="text-transform:none; font-weight:400; margin-top:4px">Not in SR\'s crop stages: delete or keep its actions; no new ones</div>' : ''}</td>${cells}<td class="status st-${status.replace(' ', '')}">${status}</td></tr>`;
         }).join('')}</tbody></table>`;
     }
     $('mxTable').addEventListener('click', e => {
