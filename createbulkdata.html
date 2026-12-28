@@ -763,12 +763,20 @@
             <select id="operation-select" class="material-input" autocomplete="off">
                 <option value="script_execution" selected>Script Execution</option>
                 <option value="translation">Translation</option>
+                <!-- Admin only: hidden for every other role by operations/operation_switcher.js -->
+                <option value="action_feedback_config" hidden disabled>Action and Feedback Configuration</option>
             </select>
         </div>
 
         <!-- Operation: Translation (loaded on first use) -->
         <div id="operation-view-translation" class="operation-view op-hidden">
             <iframe id="translation-frame" class="operation-frame" title="Translation"></iframe>
+        </div>
+
+        <!-- Operation: Action and Feedback Configuration, admin only (loaded on first use) -->
+        <div id="operation-view-action-feedback-config" class="operation-view op-hidden">
+            <iframe id="action-feedback-config-frame" class="operation-frame"
+                title="Action and Feedback Configuration"></iframe>
         </div>
 
         <!-- Main Two-Column Layout -->

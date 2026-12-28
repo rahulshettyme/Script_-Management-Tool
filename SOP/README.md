@@ -15,6 +15,7 @@ only its `INCLUDE_PATHS` whitelist. Never move these files into one of those syn
 | [DEFORESTATION_DATA_CREATION_SOP.md](DEFORESTATION_DATA_CREATION_SOP.md) | Tenant script groups: Deforestation Data Creation, the Tenant dropdown, how to add a tenant |
 | [TRANSLATION_SOP.md](TRANSLATION_SOP.md) | Operations dropdown (rule for new features), roles, Translation operation + its execution history |
 | [TRANSLATION_SPEC.md](TRANSLATION_SPEC.md) | Original TechOps Translation spec + verbatim source (replica reference, test-enforced) |
+| [ACTION_FEEDBACK_CONFIGURATION_SOP.md](ACTION_FEEDBACK_CONFIGURATION_SOP.md) | Action and Feedback Configuration operation (admin only): Health Action plan types, crop variety matrix, its routes and guards |
 
 Related internal tooling:
 - Regression suite: `python "Internal Tests/run_regression.py"` (see `.claude/skills/regression-guard/SKILL.md`)

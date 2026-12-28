@@ -24,6 +24,14 @@
             viewId: 'operation-view-translation',
             frameId: 'translation-frame',
             src: 'operations/translation/translation.html'
+        },
+        // Admin-only: the option itself is hidden for everyone but the admin role.
+        action_feedback_config: {
+            label: 'Action and Feedback Configuration',
+            adminOnly: true,
+            viewId: 'operation-view-action-feedback-config',
+            frameId: 'action-feedback-config-frame',
+            src: 'operations/action_feedback_config/action_feedback_config.html'
         }
     };
 
@@ -50,9 +58,33 @@
         });
     }
 
+    // Admin-only operations: their <option> is hidden until the admin role is known. The role arrives
+    // asynchronously from the portal, so this runs again on every role change.
+    function applyOptionAccess() {
+        const select = document.getElementById('operation-select');
+        if (!select) return;
+        const admin = isAdminRole(currentRole());
+        Object.keys(OPERATIONS).forEach(key => {
+            if (!OPERATIONS[key].adminOnly) return;
+            const option = typeof select.querySelector === 'function'
+                ? select.querySelector('option[value="' + key + '"]')
+                : null;
+            if (option) {
+                option.hidden = !admin;
+                option.disabled = !admin;
+            }
+            // Access removed while that operation was open -> back to Script Execution.
+            if (!admin && state.current === key) {
+                select.value = DEFAULT_OPERATION;
+                applyOperation(DEFAULT_OPERATION);
+            }
+        });
+    }
+
     function setRole(role) {
         if (!role || role === state.role) return;
         state.role = role;
+        applyOptionAccess();
         notifyFrames();
     }
 
@@ -103,6 +135,11 @@
     function selectOperation(op) {
         const select = document.getElementById('operation-select');
         if (!OPERATIONS[op]) op = DEFAULT_OPERATION;
+        // Admin-only operation picked without the admin role: stay where we are.
+        if (OPERATIONS[op].adminOnly && !isAdminRole(currentRole())) {
+            if (select) select.value = state.current;
+            return false;
+        }
         if (op !== state.current && window.isExecutionActive) {
             alert('A script execution is in progress. Please wait for it to finish before switching operation.');
             if (select) select.value = state.current;
@@ -139,6 +176,7 @@
         // Always start on Script Execution (also overrides browser form restore on reload).
         select.value = DEFAULT_OPERATION;
         applyOperation(DEFAULT_OPERATION);
+        applyOptionAccess();
         select.addEventListener('change', () => selectOperation(select.value));
         loadLocalIdentity();
     }
